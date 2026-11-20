@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+data/raw/*
+data/processed/*
+data/samples/*
+models/*
+
+outputs/clips/*
+outputs/reports/*
+outputs/events/*
+
+.env
+.DS_Store

@@ -1,0 +1,6 @@
+Dataset,Videos,Keypoints,Repetition_Annotations,Event_Timestamps,Original_Videos,License,Priority,Decision
+RepCount,1451.0,Not confirmed,Reported available,Cycle locations reported,Access to verify,Review required,High,Investigate
+KTH,2391.0,Not confirmed,Not confirmed,Not confirmed,Dataset access to verify,Non-commercial restriction reported,Medium,Investigate
+SSBD,75.0,Not confirmed,Movement annotations,XML annotations,External URLs,Academic non-commercial restriction,High,Research only pending review
+ASDPose,,Skeletal representations,Annotated movement segments,Segment annotations,Not distributed,Access terms to verify,Medium,Research reference
+StimASD,520.0,Not confirmed,Fine-grained annotations,Reported available,Access to verify,Review required,High,Investigate
