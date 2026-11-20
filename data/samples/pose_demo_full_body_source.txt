@@ -1,0 +1,17 @@
+Image: pose_demo_full_body.jpg
+
+Photographer: Valerie Elash
+Source: Unsplash
+Image source URL:
+https://images.unsplash.com/photo-1560362614-89027598847b
+
+Source repository:
+https://github.com/sumeyye-agac/human-pose-estimation-experiments
+
+License: Unsplash License
+https://unsplash.com/license
+
+Purpose:
+Single-frame technical person-detection and pose-estimation test.
+This image does not validate temporal movement detection or
+clinical observation performance.

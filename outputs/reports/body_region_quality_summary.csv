@@ -1,0 +1,5 @@
+body_region,landmark_count,mean_visibility,minimum_visibility,mean_presence,minimum_presence,visibility_below_threshold,presence_below_threshold,coordinates_finite_count,coordinates_inside_image_count
+head_face,11,0.9980849918181818,0.99727744,0.9979424936363636,0.9968176,0,0,11,11
+torso,4,0.9998547275,0.99969923,0.9997347175,0.99959403,0,0,4,4
+upper_limbs,10,0.8197875339999999,0.57751477,0.9980557609999998,0.9955407,0,0,10,10
+lower_limbs,8,0.9254722575000001,0.7889662,0.9918636325000001,0.97880644,0,0,8,8

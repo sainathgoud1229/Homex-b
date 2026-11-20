@@ -1,0 +1,2 @@
+total_frames,total_landmarks,session_duration_seconds,total_landmark_observations,observable_observations,unavailable_observations,overall_observability_percentage,overall_unavailable_percentage
+180,33,6.0,5940,5925,15,99.74747474747475,0.25252525252525254

@@ -1,0 +1,5 @@
+input_path,file_exists,file_size_bytes,decoder_opened,frame_width,frame_height,fps,reported_frames,first_frame_readable,validation_status,error_message,test_id,condition,expected_status,test_result
+/mnt/c/Users/SAINATH/jupyter notebook/homfx/data/samples/synthetic_motion_test.mp4,True,667643,True,640.0,480.0,30.0,300.0,True,ACCEPTED,Video input passed validation.,VT-01,Valid synthetic video,ACCEPTED,PASS
+/mnt/c/Users/SAINATH/jupyter notebook/homfx/data/samples/nonexistent_video.mp4,False,0,False,,,,,False,REJECTED,Input file does not exist.,VT-02,Missing video file,REJECTED,PASS
+/mnt/c/Users/SAINATH/jupyter notebook/homfx/data/samples/test_empty_video.mp4,True,0,False,,,,,False,REJECTED,Input file is empty.,VT-03,Empty video file,REJECTED,PASS
+/mnt/c/Users/SAINATH/jupyter notebook/homfx/data/samples/test_corrupt_video.mp4,True,31,False,,,,,False,REJECTED,OpenCV could not open the video.,VT-04,Corrupted video content,REJECTED,PASS

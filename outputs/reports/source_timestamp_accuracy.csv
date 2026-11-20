@@ -1,0 +1,15 @@
+test_type,requested_frame,decoded_frame,calculated_timestamp_seconds,opencv_timestamp_seconds,absolute_difference_seconds,decode_status
+sequential,0,0,0.0,0.0,0.0,SUCCESS
+sequential,30,30,1.0,1.0,0.0,SUCCESS
+sequential,60,60,2.0,2.0,0.0,SUCCESS
+sequential,120,120,4.0,4.0,0.0,SUCCESS
+sequential,180,180,6.0,6.0,0.0,SUCCESS
+sequential,240,240,8.0,8.0,0.0,SUCCESS
+sequential,270,270,9.0,9.0,0.0,SUCCESS
+seeking,0,0,0.0,0.0,0.0,SUCCESS
+seeking,30,30,1.0,1.0,0.0,SUCCESS
+seeking,60,60,2.0,2.0,0.0,SUCCESS
+seeking,120,120,4.0,4.0,0.0,SUCCESS
+seeking,180,180,6.0,6.0,0.0,SUCCESS
+seeking,240,240,8.0,8.0,0.0,SUCCESS
+seeking,270,270,9.0,9.0,0.0,SUCCESS

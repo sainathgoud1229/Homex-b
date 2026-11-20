@@ -1,0 +1,2 @@
+session_id,event_id,review_required,review_flag,prototype_evidence_score,evidence_level
+S-SYNTHETIC-001,E-001,False,No configured technical review flags,95.75735931288071,High

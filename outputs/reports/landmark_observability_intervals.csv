@@ -1,0 +1,2 @@
+landmark_name,start_frame,end_frame,start_timestamp_seconds,end_timestamp_seconds,duration_seconds,unavailable_frame_count,recovered_after_interval,observability_status
+left_wrist,75,89,2.5,3.0,0.5,15,True,not_observable

@@ -1,0 +1,2 @@
+session_id,landmark,sampling_rate_hz,analysis_sample_count,analysis_window_seconds,observable_percentage,detected_peak_count,detected_trough_count,detected_cycle_count,mean_cycle_interval_seconds,estimated_frequency_hz,cycle_interval_cv,signal_amplitude,candidate_detected,candidate_status,minimum_cycles_required,maximum_interval_cv_allowed,minimum_amplitude_required,is_synthetic_test
+S-SYNTHETIC-001,right_wrist,30.000000000000107,90,3.0,100.0,5,4,4,0.6666666666666667,1.4999999999999998,0.03535533905932737,0.15546880757574522,True,candidate_detected,3,0.25,0.02,True

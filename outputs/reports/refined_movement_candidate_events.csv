@@ -1,0 +1,2 @@
+session_id,event_id,landmark,body_region,movement_description,boundary_status,start_seconds,end_seconds,duration_seconds,observability_status,baseline_median_velocity,baseline_mad,adaptive_velocity_threshold,persistence_window_frames,minimum_active_frames,is_synthetic_test
+S-SYNTHETIC-001,E-001,right_wrist,upper_limbs,Candidate repeated right wrist/hand movement,candidate_interval_estimated,1.0333333333333334,4.033333333333333,3.0,Observable,0.15956888671824698,0.05144915788304069,0.38840445115043537,5,3,True

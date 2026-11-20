@@ -1,0 +1,9 @@
+package,installed
+OpenCV,True
+NumPy,True
+Pandas,True
+Matplotlib,True
+MediaPipe,False
+Ultralytics,False
+PyTorch,False
+TorchVision,False

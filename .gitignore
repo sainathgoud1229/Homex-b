@@ -1,16 +1,28 @@
-.venv/
+﻿.venv/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
 
-data/raw/*
-data/processed/*
-data/samples/*
-models/*
-
-outputs/clips/*
-outputs/reports/*
-outputs/events/*
-
 .env
 .DS_Store
+
+# Keep private or unprocessed datasets out of Git
+data/raw/*
+!data/raw/.gitkeep
+
+data/processed/*
+!data/processed/.gitkeep
+
+# Exclude temporary video validation files
+data/samples/test_corrupt_video.mp4
+data/samples/test_empty_video.mp4
+
+# Keep generated clips and event files local
+outputs/clips/*
+!outputs/clips/.gitkeep
+
+outputs/events/*
+!outputs/events/.gitkeep
+
+# Exclude temporary environment installation audit
+outputs/reports/mediapipe_install_plan.json

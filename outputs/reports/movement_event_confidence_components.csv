@@ -1,0 +1,5 @@
+component,score,weight,weighted_contribution,measurement
+observability,100.0,0.3,30.0,100.00% observable frames
+recurrence_consistency,85.85786437626905,0.3,25.757359312880713,Interval CV: 0.035355
+signal_strength,100.0,0.2,20.0,Amplitude: 0.155664
+cycle_evidence,100.0,0.2,20.0,4 complete intervals

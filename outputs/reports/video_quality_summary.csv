@@ -1,0 +1,10 @@
+metric,value
+reported_frame_count,300
+decoded_frame_count,300
+sampled_frame_count,10
+mean_brightness,3.713
+mean_contrast_std,28.488
+mean_laplacian_variance,565.15
+mean_dark_pixel_ratio,0.9826
+mean_bright_pixel_ratio,0.0096
+frame_count_match,True

@@ -1,0 +1,9 @@
+metric,value
+reported_frame_count,300
+decoded_frame_count,300
+frame_count_match,True
+calculated_timestamps_monotonic,True
+reported_timestamps_monotonic,True
+mean_absolute_error_ms,0.0
+median_absolute_error_ms,0.0
+maximum_absolute_error_ms,0.0

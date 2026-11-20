@@ -1,0 +1,7 @@
+start_landmark,end_landmark,body_relative_distance
+left_shoulder,left_elbow,1.0177010285618655
+left_elbow,left_wrist,0.903291996460345
+left_shoulder,left_wrist,1.8913886845679708
+right_shoulder,right_elbow,0.9087210909208827
+right_elbow,right_wrist,0.9255145838499641
+right_shoulder,right_wrist,0.2188189139140519
