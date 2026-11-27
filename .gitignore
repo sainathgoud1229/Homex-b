@@ -26,3 +26,12 @@ outputs/events/*
 
 # Exclude temporary environment installation audit
 outputs/reports/mediapipe_install_plan.json
+
+# Keep downloaded and generated video samples local
+data/samples/*
+!data/samples/pose_demo_full_body.jpg
+!data/samples/pose_demo_full_body_source.txt
+
+# Keep generated reports and frame extracts local
+outputs/reports/*
+!outputs/reports/.gitkeep
