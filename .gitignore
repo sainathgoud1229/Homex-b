@@ -37,3 +37,35 @@ outputs/reports/*
 !outputs/reports/.gitkeep
 
 homfx/
+
+# Node.js dependencies
+node_modules/
+frontend/node_modules/
+
+# Frontend production build
+frontend/dist/
+
+# Backend runtime uploads and generated results
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+backend/results/*
+!backend/results/.gitkeep
+
+# Local session databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python test and coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Additional local secrets and temporary files
+.env.*
+!.env.example
+*.backup
+
+# Backend runtime files
+backend/logs/

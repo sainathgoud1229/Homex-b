@@ -1,0 +1,403 @@
+import { useEffect, useState } from 'react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock3,
+  Download,
+  FileVideo,
+  Film,
+  LoaderCircle,
+  RefreshCw,
+  Upload,
+  Video,
+} from 'lucide-react'
+
+import {
+  getResultUrl,
+  getVideoJob,
+  uploadVideo,
+  type VideoJobResponse,
+} from '../services/videoApi'
+
+import './VideoAnalysis.css'
+
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+
+function formatSeconds(value: number): string {
+  return `${value.toFixed(2)} seconds`
+}
+
+function VideoAnalysis() {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [job, setJob] = useState<VideoJobResponse | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!jobId || !job || !['queued', 'processing'].includes(job.status)) {
+      return
+    }
+
+    let cancelled = false
+    let timeoutId: ReturnType<typeof setTimeout>
+
+    const pollJob = async () => {
+      try {
+        const updatedJob = await getVideoJob(jobId)
+
+        if (cancelled) return
+
+        setJob(updatedJob)
+
+        if (updatedJob.status === 'queued' || updatedJob.status === 'processing') {
+          timeoutId = setTimeout(pollJob, 1500)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : 'Unable to retrieve processing status.',
+          )
+        }
+      }
+    }
+
+    timeoutId = setTimeout(pollJob, 1500)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timeoutId)
+    }
+  }, [jobId, job?.status])
+
+  const handleFileSelection = (file?: File) => {
+    if (!file) return
+
+    const allowedExtensions = ['.mp4', '.avi', '.mov', '.mkv', '.webm']
+    const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
+
+    if (!allowedExtensions.includes(extension)) {
+      setError('Unsupported file format. Select MP4, AVI, MOV, MKV, or WEBM.')
+      return
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError('The selected file exceeds the 500 MB upload limit.')
+      return
+    }
+
+    setSelectedFile(file)
+    setError(null)
+    setJob(null)
+    setJobId(null)
+  }
+
+  const handleUpload = async () => {
+    if (!selectedFile || uploading) return
+
+    setUploading(true)
+    setError(null)
+    setJob(null)
+    setJobId(null)
+
+    try {
+      const response = await uploadVideo(selectedFile)
+      setJobId(response.job_id)
+
+      // Fetch the initial job state immediately.
+      const initialJob = await getVideoJob(response.job_id)
+      setJob(initialJob)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Video upload failed. Check that the backend is running.',
+      )
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleReset = () => {
+    setSelectedFile(null)
+    setJobId(null)
+    setJob(null)
+    setError(null)
+    setUploading(false)
+  }
+
+  const isProcessing =
+    job?.status === 'queued' || job?.status === 'processing'
+
+  const results = job?.result_urls
+
+  return (
+    <div className="video-analysis-page">
+      <div className="video-page-heading">
+        <div>
+          <div className="eyebrow">AI PROCESSING WORKSPACE</div>
+          <h1>Recorded Video Analysis</h1>
+          <p>
+            Upload a recording and analyse body pose landmarks using the
+            MediaPipe ONNX pipeline.
+          </p>
+        </div>
+
+        <div className="video-api-indicator">
+          <span />
+          FastAPI · localhost:8000
+        </div>
+      </div>
+
+      <section className="video-upload-panel">
+        <div className="video-panel-heading">
+          <div className="video-panel-icon">
+            <Upload size={21} />
+          </div>
+          <div>
+            <h2>Upload a video</h2>
+            <p>Select a recording to start a real AI processing job.</p>
+          </div>
+        </div>
+
+        <label className="video-drop-area">
+          <input
+            type="file"
+            accept=".mp4,.avi,.mov,.mkv,.webm,video/*"
+            onChange={(event) =>
+              handleFileSelection(event.target.files?.[0])
+            }
+            disabled={uploading || isProcessing}
+          />
+
+          <div className="video-upload-icon">
+            <FileVideo size={27} />
+          </div>
+
+          <strong>
+            {selectedFile ? selectedFile.name : 'Choose a video file'}
+          </strong>
+
+          <span>
+            {selectedFile
+              ? `${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB`
+              : 'MP4, AVI, MOV, MKV or WEBM'}
+          </span>
+
+          <span className="video-select-label">
+            Browse files · Maximum 500 MB
+          </span>
+        </label>
+
+        <div className="video-upload-actions">
+          <button
+            className="video-primary-button"
+            onClick={handleUpload}
+            disabled={!selectedFile || uploading || isProcessing}
+          >
+            {uploading ? (
+              <>
+                <LoaderCircle className="video-spin" size={16} />
+                Uploading...
+              </>
+            ) : (
+              <>
+                <Video size={16} />
+                Start AI analysis
+              </>
+            )}
+          </button>
+
+          {(selectedFile || job) && (
+            <button className="video-secondary-button" onClick={handleReset}>
+              <RefreshCw size={14} />
+              Clear
+            </button>
+          )}
+        </div>
+
+        <div className="video-upload-note">
+          <AlertCircle size={14} />
+          Videos are processed by your local FastAPI backend. Processing time
+          depends on video duration and hardware.
+        </div>
+      </section>
+
+      {error && (
+        <section className="video-error-panel">
+          <AlertCircle size={18} />
+          <div>
+            <strong>Something went wrong</strong>
+            <p>{error}</p>
+          </div>
+        </section>
+      )}
+
+      {job && (
+        <section className="video-results-section">
+          <div className="video-results-heading">
+            <div>
+              <div className="eyebrow">PROCESSING JOB</div>
+              <h2>Analysis status</h2>
+              <p>{job.original_filename}</p>
+            </div>
+
+            <span className={`video-status status-${job.status}`}>
+              {job.status === 'completed' && <CheckCircle2 size={14} />}
+              {isProcessing && <LoaderCircle className="video-spin" size={14} />}
+              {job.status === 'failed' && <AlertCircle size={14} />}
+              {job.status.toUpperCase()}
+            </span>
+          </div>
+
+          <div className="video-job-id">
+            <span>Job ID</span>
+            <code>{job.job_id}</code>
+            <span>Observation Session ID</span>
+            <code>{job.session_id}</code>
+          </div>
+
+          {isProcessing && (
+            <div className="video-processing-panel">
+              <LoaderCircle className="video-spin" size={22} />
+              <div>
+                <strong>
+                  {job.status === 'queued'
+                    ? 'Waiting for processing to start'
+                    : 'MediaPipe is processing your video'}
+                </strong>
+                <p>
+                  The backend is analysing video frames and extracting pose
+                  landmarks. This may take several minutes for longer videos.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {job.status === 'failed' && (
+            <div className="video-error-panel">
+              <AlertCircle size={18} />
+              <div>
+                <strong>Processing failed</strong>
+                <p>{job.error || 'The backend could not process this video.'}</p>
+              </div>
+            </div>
+          )}
+
+          {job.status === 'completed' && job.metrics && (
+            <>
+              <div className="video-success-panel">
+                <CheckCircle2 size={19} />
+                <div>
+                  <strong>Video processing completed</strong>
+                  <p>Results below were returned by the AI backend.</p>
+                </div>
+              </div>
+
+              <div className="video-metrics-grid">
+                <article>
+                  <Film size={18} />
+                  <span>Processed frames</span>
+                  <strong>{job.metrics.processed_frames.toLocaleString()}</strong>
+                </article>
+
+                <article>
+                  <Video size={18} />
+                  <span>Landmark records</span>
+                  <strong>{job.metrics.landmark_records.toLocaleString()}</strong>
+                </article>
+
+                <article>
+                  <Clock3 size={18} />
+                  <span>Processing duration</span>
+                  <strong>{formatSeconds(job.metrics.elapsed_seconds)}</strong>
+                </article>
+
+                <article>
+                  <RefreshCw size={18} />
+                  <span>Processing speed</span>
+                  <strong>{job.metrics.processing_fps.toFixed(2)} FPS</strong>
+                </article>
+              </div>
+
+              <div className="video-inference-detail">
+                Average inference time:{' '}
+                <strong>
+                  {(job.metrics.average_inference_seconds * 1000).toFixed(2)} ms
+                  per frame
+                </strong>
+              </div>
+
+              {results && (
+                <>
+                  <section className="video-output-panel">
+                    <div className="video-output-heading">
+                      <div>
+                        <h3>Annotated video</h3>
+                        <p>Output generated by the pose-processing pipeline.</p>
+                      </div>
+                      <a
+                        href={getResultUrl(results.annotated_video)}
+                        download
+                        className="video-download-button"
+                      >
+                        <Download size={15} />
+                        Download video
+                      </a>
+                    </div>
+
+                    <video
+                      className="video-preview"
+                      controls
+                      preload="metadata"
+                      src={getResultUrl(results.annotated_video)}
+                    >
+                      Your browser does not support video playback.
+                    </video>
+                  </section>
+
+                  <section className="video-output-panel">
+                    <h3>Analysis data exports</h3>
+                    <p className="video-output-description">
+                      Download the actual CSV files generated by the backend.
+                    </p>
+
+                    <div className="video-download-list">
+                      <a
+                        href={getResultUrl(results.landmarks)}
+                        download
+                        className="video-download-row"
+                      >
+                        <FileVideo size={17} />
+                        <span>
+                          <strong>Pose landmarks</strong>
+                          <small>landmarks.csv</small>
+                        </span>
+                        <Download size={16} />
+                      </a>
+
+                      <a
+                        href={getResultUrl(results.frame_summary)}
+                        download
+                        className="video-download-row"
+                      >
+                        <FileVideo size={17} />
+                        <span>
+                          <strong>Frame summary</strong>
+                          <small>frame_summary.csv</small>
+                        </span>
+                        <Download size={16} />
+                      </a>
+                    </div>
+                  </section>
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
+export default VideoAnalysis
