@@ -1,3 +1,4 @@
+
 """Video input utilities for saved videos and laptop cameras."""
 
 import cv2
@@ -17,9 +18,7 @@ class VideoReader:
         if not self.capture.isOpened():
             self.capture.release()
             self.capture = None
-            raise RuntimeError(
-                f"Unable to open video source: {self.source}"
-            )
+            raise RuntimeError(f"Unable to open video source: {self.source}")
 
         self.is_open = True
 
@@ -39,9 +38,7 @@ class VideoReader:
             "height": height,
             "frame_count": frame_count,
             "duration_seconds": (
-                frame_count / fps
-                if fps > 0 and frame_count > 0
-                else None
+                frame_count / fps if fps > 0 and frame_count > 0 else None
             ),
         }
 

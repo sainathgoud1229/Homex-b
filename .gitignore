@@ -35,3 +35,5 @@ data/samples/*
 # Keep generated reports and frame extracts local
 outputs/reports/*
 !outputs/reports/.gitkeep
+
+homfx/
