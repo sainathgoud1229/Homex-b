@@ -1,412 +1,516 @@
-# Saachivya Medical — Body Movement & Repetitive Movement Observation
+# SAACHIVYA MEDICAL
+### AI-Powered Human Movement Monitoring and Video Analysis Platform
 
-**Computer Vision | Human Pose Estimation | Temporal Movement Analysis | Local Observation Tool**
+**SAACHIVYA MEDICAL** is a computer vision-based movement monitoring platform designed to support the observation and review of human body movements through live camera input and uploaded video recordings.
 
-A laptop-first computer vision prototype for observing body movement, identifying candidate repeated movement patterns, and generating timestamped, neutral observation records.
+The application combines a **React frontend**, **FastAPI backend**, and **MediaPipe-based ONNX pose estimation models** to process video frames, visualize detected body landmarks, and organize monitoring sessions.
 
-> **Project Status:** Initial research, pose-model testing, and 11 keypoint and temporal-analysis experiments completed. Integrated application development and real-world video
- evaluation are in progress.
+> **Project status:** Active development  
+> **Application type:** Local-first computer vision application  
+> **Primary objective:** Human movement observation and review
 
 ---
 
-## 1. Project Overview
+## Table of Contents
 
-The objective of this project is to develop a local computer-vision observation tool that analyses visible body movement over time.
+1. [Overview](#overview)
+2. [Key Features](#key-features)
+3. [System Architecture](#system-architecture)
+4. [Technology Stack](#technology-stack)
+5. [Project Structure](#project-structure)
+6. [Prerequisites](#prerequisites)
+7. [Installation and Setup](#installation-and-setup)
+8. [Running the Application](#running-the-application)
+9. [Application Workflow](#application-workflow)
+10. [Backend API](#backend-api)
+11. [Machine Learning Models](#machine-learning-models)
+12. [Testing](#testing)
+13. [Privacy and Data Handling](#privacy-and-data-handling)
+14. [Current Limitations](#current-limitations)
+15. [Roadmap](#roadmap)
+16. [Disclaimer](#disclaimer)
 
-The system is designed to:
+---
 
-- Detect a person and estimate visible body keypoints.
-- Track keypoint positions across consecutive video frames.
-- Analyse movement trajectories and temporal patterns.
-- Identify candidate repeated movement events.
-- Record event timestamps, duration, frequency, and evidence quality.
-- Distinguish observable movement from periods when tracking is unavailable.
-- Generate structured session summaries and timestamped review evidence.
+## 1. Overview
 
-The application is intended to support structured observation and professional review. It does not determine the cause or clinical meaning of a movement.
+Human movement observation can involve reviewing body posture, visible landmarks, and movement patterns across video recordings.
 
-## 2. Problem Statement
+SAACHIVYA MEDICAL aims to provide a structured software environment for this process.
 
-**Problem Statement 2 — Body Movement & Repetitive Movement Observation**
+The platform currently supports two primary workflows:
 
-Develop a pose-tracking tool that identifies candidate repeated movement events and records their occurrence over time.
+- **Live Monitoring:** Captures camera frames, processes them through a pose estimation pipeline, and displays annotated visual output.
+- **Video Analysis:** Accepts uploaded video recordings and processes them to generate annotated video and structured frame-level data.
 
-The project requirements include:
+The system is designed with a modular architecture so that additional movement analytics, temporal analysis, and review capabilities can be integrated as development progresses.
 
-- Live laptop-camera input.
-- Saved-video input.
-- Body pose and keypoint tracking.
-- Candidate repetitive movement detection.
-- Event timestamps and duration.
-- Confidence and observability reporting.
-- Session summaries and movement timeline.
-- Timestamped video evidence.
-- Professional review and annotations.
-- Local/offline operation.
+---
+
+## 2. Key Features
+
+### Live Monitoring
+
+- Camera access through the browser.
+- User consent before starting a monitoring session.
+- Real-time frame transmission using WebSocket communication.
+- Backend-based person detection and pose estimation.
+- Visualization of annotated frames and detected body landmarks.
+- Session creation and lifecycle management.
+- Live pose metadata and observability information.
+
+### Uploaded Video Analysis
+
+- Upload support for MP4, AVI, MOV, MKV, and WEBM files.
+- Video processing through the FastAPI backend.
+- Background processing with job-status monitoring.
+- Annotated video generation.
+- Landmark-level CSV output.
+- Frame-level summary CSV output.
+
+### Session Management
+
+- SQLite-based local session storage.
+- Session creation and status tracking.
+- Session listing and review endpoints.
+- Session lifecycle handling for live monitoring.
+
+### Application Interface
+
+- React-based frontend.
+- Separate Live Monitoring and Video Analysis workflows.
+- TypeScript-based application development.
+- Responsive interface components.
+
+---
 
 ## 3. System Architecture
 
-The intended processing pipeline is:
+The application follows a modular client-server architecture.
 
 ```mermaid
 flowchart TD
-    A["Video Input<br/>Saved Video / Laptop Camera"] --> B["Video Ingestion"]
-    B --> C["Person Detection"]
-    C --> D["Pose Estimation"]
-    D --> E["Keypoint Extraction"]
-    E --> F["Keypoint Validation"]
-    F --> G["Temporal Tracking"]
-    G --> H["Movement Signal Analysis"]
-    H --> I["Repeated Movement Detection"]
-    I --> J["Event Boundary Estimation"]
-    J --> K["Confidence and Observability"]
-    K --> L["Session Summary and Timeline"]
-    L --> M["Evidence and Review Interface"]
+    A[User] --> B[React Frontend]
+
+    B --> C[Live Monitoring]
+    B --> D[Video Analysis]
+
+    C --> E[WebSocket Connection]
+    D --> F[HTTP Upload API]
+
+    E --> G[FastAPI Backend]
+    F --> G
+
+    G --> H[Video Processing Service]
+    G --> I[Live Pose Pipeline]
+    G --> J[Session Repository]
+
+    H --> K[MediaPipe ONNX Models]
+    I --> K
+
+    K --> L[Person Detection]
+    L --> M[Pose Estimation]
+
+    M --> N[Annotated Frames]
+    H --> O[Annotated Video]
+    H --> P[Landmark CSV]
+    H --> Q[Frame Summary CSV]
+
+    J --> R[(SQLite Database)]
 ```
 
-**Architecture status:** Initial pose-estimation and temporal-analysis components have been experimentally validated in notebooks. The complete integrated pipeline and user interface are still under development.
+### Processing Flow
+
+1. The user selects Live Monitoring or Video Analysis.
+2. The frontend captures camera frames or uploads a video.
+3. The backend receives the input through WebSocket or HTTP.
+4. The relevant processing pipeline performs person detection and pose estimation.
+5. Annotated visual output and available metadata are returned or saved.
+6. Session information is maintained using the local SQLite database.
+
+---
 
 ## 4. Technology Stack
 
-| Area | Technology |
-| --- | --- |
-| Programming language | Python 3.12 |
-| Computer vision | OpenCV |
-| Pose estimation | MediaPipe Pose ONNX through OpenCV DNN |
-| Person detection | MediaPipe Person Detection ONNX through OpenCV DNN |
-| Numerical processing | NumPy |
-| Data analysis | Pandas |
-| Visualisation | Matplotlib |
-| Experiment environment | Jupyter Notebook |
-| Planned browser interface | Streamlit |
-| Version control | Git and GitHub |
-| Model experimentation | Google Colab and Kaggle Notebooks |
-| Pretrained model resources | OpenCV Zoo and Hugging Face |
+| Component | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite |
+| Styling | CSS, Tailwind CSS |
+| Backend | Python, FastAPI |
+| API Communication | REST API, WebSocket |
+| Computer Vision | OpenCV |
+| Pose Estimation | MediaPipe ONNX models |
+| Numerical Processing | NumPy |
+| Data Processing | Pandas |
+| Database | SQLite |
+| Testing | Pytest |
+| Version Control | Git, GitHub |
 
-## 5. Repository Structure
+---
+
+## 5. Project Structure
 
 ```text
-homfx/
+Homex-b/
 │
-├── README.md
-├── requirements.txt
-├── .gitignore
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── live.py
+│   │   │   ├── sessions.py
+│   │   │   └── video.py
+│   │   │
+│   │   ├── schemas/
+│   │   ├── services/
+│   │   │   └── video_service.py
+│   │   ├── storage/
+│   │   │   └── session_repository.py
+│   │   ├── config.py
+│   │   └── main.py
+│   │
+│   └── requirements.txt
 │
-├── config/
-│   ├── settings.yaml
-│   └── model_config.yaml
-│
-├── notebooks/
-│   ├── 01_dataset_research.ipynb
-│   ├── 02_dataset_exploration.ipynb
-│   ├── 03_pose_model_testing.ipynb
-│   ├── 04_keypoint_analysis.ipynb
-│   ├── 05_repetition_detection.ipynb
-│   └── 06_model_evaluation.ipynb
-│
-├── data/
-│   ├── raw/
-│   ├── processed/
-│   ├── annotations/
-│   └── samples/
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── LiveMonitoring.tsx
+│   │   │   └── VideoAnalysis.tsx
+│   │   ├── services/
+│   │   │   └── videoApi.ts
+│   │   ├── App.tsx
+│   │   ├── App.css
+│   │   └── index.css
+│   ├── package.json
+│   └── vite.config.ts
 │
 ├── models/
+│   ├── person_detection_mediapipe_2023mar.onnx
+│   └── pose_estimation_mediapipe_2023mar.onnx
 │
 ├── src/
-│   ├── input/
-│   ├── vision/
-│   ├── tracking/
 │   ├── analysis/
-│   ├── observability/
-│   ├── events/
 │   ├── analytics/
-│   ├── storage/
-│   ├── evidence/
-│   └── review/
-│
-├── app/
-│   ├── app.py
-│   ├── components/
-│   └── pages/
-│
-├── tests/
-│
-├── outputs/
 │   ├── events/
+│   ├── evidence/
+│   ├── input/
+│   ├── observability/
+│   ├── review/
+│   ├── storage/
+│   ├── tracking/
+│   └── vision/
+│
+├── config/
+├── data/
+│   ├── annotations/
+│   ├── processed/
+│   ├── raw/
+│   └── samples/
+│
+├── docs/
+│   ├── architecture/
+│   ├── diagrams/
+│   ├── research/
+│   └── screenshots/
+│
+├── notebooks/
+├── outputs/
 │   ├── clips/
+│   ├── events/
 │   └── reports/
 │
-└── docs/
-    ├── research/
-    ├── architecture/
-    ├── diagrams/
-    └── screenshots/
+├── tests/
+├── .gitignore
+└── README.md
 ```
 
-*Note: This is the intended project structure. Some directories and notebooks are planned and have not yet been populated.*
+*Note: Runtime data, model weights, and generated outputs may be excluded from version control. The structure above represents the major project areas.*
 
-## 6. Development Progress
+---
 
-### Completed Work
+## 6. Prerequisites
 
-| Module | Work Completed | Status |
-| --- | --- | --- |
-| Notebook 01 | Dataset research and comparison | Completed |
-| Notebook 02 | Video ingestion, quality analysis, timestamp validation, and invalid-input testing | Completed |
-| Notebook 03 | Pretrained person detection and pose estimation using ONNX models | Completed |
-| Notebook 04 | Keypoint geometry, body-region analysis, temporal observability, and repeated-movement experiments | Completed |
-| Pose model integration | OpenCV DNN wrappers and model loading | Experimentally validated |
-| Real-image inference | Person detection and 33 standard pose landmarks | Validated on one sample image |
+Install the following before running the application:
 
-### Notebook 04 — Eleven Experiments
-
-1. Body-region keypoint quality analysis.
-2. Coordinate normalization and skeleton geometry.
-3. Body-relative keypoint representation.
-4. Temporal keypoint stability and jitter analysis.
-5. Observability gap detection and interval analysis.
-6. Body-region observability analysis.
-7. Body-region motion analysis.
-8. Motion signal and temporal pattern analysis.
-9. Repeated movement candidate detection.
-10. Movement event boundary refinement.
-11. Movement event confidence estimation.
-
-### Experimental Results
-
-A controlled synthetic temporal sequence was generated with:
-
-- Duration: 6 seconds.
-- Sampling rate: 30 FPS.
-- Total frames: 180.
-- Standard pose landmarks: 33.
-- Simulated right-wrist movement: 1.5 cycles per second.
-- Simulated left-wrist unavailability: 0.5 seconds.
-
-The repetition analysis recovered a peak-based frequency of **1.5 Hz**.
-
-The event-boundary experiment estimated the simulated movement interval with approximately one-frame boundary error at 30 FPS.
-
-The experimental confidence calculation produced a heuristic evidence score of **95.76/100** for the controlled synthetic example.
-
-**Important:** These are synthetic algorithm-validation results. They are not clinical measurements, real-world accuracy claims, or validated confidence probabilities.
-
-## 7. Pose Estimation Models
-
-The prototype uses two pretrained ONNX models from OpenCV Zoo.
-
-| Model | Purpose |
-| --- | --- |
-| MediaPipe Person Detection | Detects a person and estimates detector landmarks |
-| MediaPipe Pose Estimation | Estimates 33 standard body pose landmarks |
-
-The models are executed using OpenCV's DNN module.
-
-The current implementation has been tested on a real sample image. This validates model loading and still-image inference, but does not establish reliable temporal tracking under changing lighting, occlusion, camera movement, or body orientation.
-
-Model files are stored in the `models/` directory. Their corresponding licence files are included in `src/vision/`.
-
-## 8. Observability and Event Reporting
-
-The system is designed to distinguish:
-
-- Observable body movement.
-- Partially observable body regions.
-- Not-observable body regions.
-- Person-not-detected intervals.
-- Low-confidence or unreliable keypoint estimates.
-
-A candidate event is intended to contain:
-
-| Field | Description |
-| --- | --- |
-| session_id | Unique observation session identifier |
-| event_id | Unique candidate event identifier |
-| body_region | Relevant body region |
-| movement_description | Neutral description of movement |
-| start_timestamp | Estimated event start |
-| end_timestamp | Estimated event end |
-| duration | Event duration in seconds |
-| frequency | Estimated recurrence frequency |
-| confidence | Evidence-quality level |
-| observability_status | Observable, partial, or not observable |
-| evidence_reference | Relevant video or timestamp reference |
-
-The final application should also report analysable duration and tracking-unavailable duration.
-
-## 9. Dataset Research
-
-Candidate datasets investigated:
-
-- RepCount
-- KTH
-- SSBD
-- StimASD
-- ASDPose
-
-Dataset suitability, access restrictions, licensing, and annotation compatibility must be verified before using any dataset for model training or evaluation.
-
-No unrestricted dataset usage is assumed.
-
-The initial prototype uses pretrained models and controlled synthetic temporal data for algorithm testing. Dataset-based model training has not yet been completed.
-
-## 10. Model Training and Experimentation Strategy
-
-Model training and experiments may use:
-
-| Platform | Planned Purpose |
-| --- | --- |
-| Google Colab | GPU-backed model training, fine-tuning, and experiments |
-| Kaggle Notebooks | Dataset exploration, model experiments, and GPU-backed training |
-| Hugging Face | Pretrained models, model resources, evaluation, and model sharing |
-| Local environment | Final model integration and offline inference |
-
-Training or fine-tuning will be considered only when supported by dataset availability, licensing, annotation quality, and evaluation requirements.
-
-Any trained model will be evaluated on a separate test set before integration. Where technically supported, model weights will be exported in ONNX format for local inference through OpenCV.
-
-Sensitive participant videos, especially videos of children, must not be uploaded to external platforms without explicit authorisation and appropriate informed consent.
-
-## 11. Planned Application Features
-
-The intended browser-based application will include:
-
-1. Session dashboard.
-2. Saved-video analysis.
-3. Live laptop-camera input.
-4. Person and pose visualisation.
-5. Keypoint tracking.
-6. Candidate repeated movement detection.
-7. Movement timeline.
-8. Tracking observability intervals.
-9. Timestamped evidence review.
-10. Session summary and CSV export.
-11. Professional review and annotation fields.
-
-A local Streamlit interface is planned. Public cloud processing of sensitive participant videos is not part of the intended deployment.
-
-## 12. Evaluation Plan
-
-The next development stages will focus on:
-
-- Repetition detection precision and recall.
-- Event start and end timestamp accuracy.
-- Frequency estimation error.
-- False-positive detection caused by keypoint jitter.
-- Observability detection during occlusion.
-- Performance under different lighting conditions.
-- Performance under different body orientations.
-- Saved-video processing reliability.
-- Processing speed and memory usage.
-
-Evaluation on controlled synthetic data must be reported separately from evaluation on real human video.
-
-## 13. Privacy, Ethics and Safety
-
-This project is a computer-vision observation aid, not a diagnostic system.
-
-- It does not diagnose autism or any medical condition.
-- It does not infer distress, intention, emotion, or the cause of a movement.
-- Candidate movement events are neutral observations, not clinical conclusions.
-- Hidden or untracked periods must never be interpreted as proof that no movement occurred.
-- Human review and correction must remain possible.
-- Machine-generated observations and professional annotations must be clearly separated.
-- Video of children must only be collected and processed with appropriate informed parent or guardian consent.
-- Sensitive recordings must remain local and access-controlled, with an appropriate retention and deletion policy.
-
-The system is intended to support structured observation and professional discussion, not replace qualified clinical assessment.
-
-## 14. Current Limitations
-
-- Temporal movement experiments currently use controlled synthetic keypoint sequences.
-- Real-image pose inference has been tested on a limited sample.
-- Real human video evaluation is still required.
-- The complete person-tracking and repetition-detection pipeline is not yet integrated.
-- Live-camera and saved-video application workflows are pending.
-- The final event-review interface is pending.
-- Model performance across different lighting conditions, occlusions, and camera angles requires further testing.
-- Clinical validation has not been performed.
-
-## 15. Getting Started
-
-### Prerequisites
-
-- Python 3.12 recommended for the current development environment.
+- Python 3.10 or later (Python 3.12 is recommended).
+- Node.js and npm.
 - Git.
-- Jupyter Notebook or JupyterLab.
-- OpenCV-compatible ONNX models.
-- Required Python packages listed in `requirements.txt` once the dependency manifest is finalised.
+- A modern browser with camera access.
+- The required ONNX model files.
 
-### Clone the Repository
+Check your installations:
 
-```bash
+```powershell
+python --version
+node --version
+npm --version
+git --version
+```
+
+---
+
+## 7. Installation and Setup
+
+### Step 1: Clone the repository
+
+```powershell
 git clone https://github.com/sainathgoud1229/Homex-b.git
 cd Homex-b
 ```
 
-### Create a Virtual Environment
+### Step 2: Set up the Python backend
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
+Create a virtual environment:
+
+```powershell
+python -m venv .venv
 ```
 
-### Install Dependencies
+Activate it:
 
-The dependency manifest is still being finalised against the tested OpenCV environment. Install dependencies after the compatibility-tested `requirements.txt` is committed.
-
-### Open the Notebooks
-
-```bash
-jupyter lab
+```powershell
+.\.venv\Scripts\Activate.ps1
 ```
 
-Run the notebooks in numerical order.
+If PowerShell blocks activation, use:
 
-## 16. Future Development Roadmap
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
 
-- [x] Dataset research and comparison.
-- [x] Video ingestion and validation experiments.
-- [x] Pretrained ONNX model loading.
-- [x] Real-image person detection and pose inference.
-- [x] Keypoint geometry and body-region analysis.
-- [x] Synthetic temporal observability analysis.
-- [x] Synthetic repeated-movement candidate detection.
-- [ ] Notebook 05 — integrated repetition-detection pipeline.
-- [ ] Notebook 06 — model and algorithm evaluation.
-- [ ] Modular source-code integration.
-- [ ] Saved-video application workflow.
-- [ ] Live laptop-camera workflow.
-- [ ] Event review and evidence interface.
-- [ ] End-to-end testing.
-- [ ] Local application release and demonstration.
+Install backend dependencies:
 
-## 17. Project Repository
+```powershell
+pip install --upgrade pip
+pip install -r backend/requirements.txt
+```
 
-**GitHub:** <https://github.com/sainathgoud1229/Homex-b>
+### Step 3: Configure model files
+
+Place the required ONNX files inside the root `models/` directory:
+
+```text
+models/
+├── person_detection_mediapipe_2023mar.onnx
+└── pose_estimation_mediapipe_2023mar.onnx
+```
+
+The model paths are configured in:
+
+```text
+backend/app/config.py
+```
+
+Model weights are not included in this repository. Obtain them from their authorized source before running inference.
+
+### Step 4: Install frontend dependencies
+
+Open another PowerShell terminal:
+
+```powershell
+cd frontend
+npm install
+```
 
 ---
 
-**Saachivya Medical — Problem Statement 2**
+## 8. Running the Application
 
-*Computer Vision Observation Aid for Body Movement and Repetitive Movement Analysis*
+The frontend and backend run as separate processes.
 
-## 18. Real-Video Pose Processing Validation
+### Start the backend
 
-A complete saved-video pose-processing test was successfully executed using a Pexels exercise video for technical validation.
+From the repository root, with the Python virtual environment activated:
 
-| Metric | Result |
-|---|---:|
-| Source video duration | 60.36 seconds |
-| Source resolution | 3840 × 2160 |
-| Source frame rate | 59.94 FPS |
-| Frames processed | 3,618 |
-| Landmark records | 119,394 |
-| Landmarks per frame | 33 |
-| Inference resolution | 1280 × 720 |
-| Processing time | 244.67 seconds |
-| Processing throughput | 14.79 FPS |
+```powershell
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+```
 
-The pipeline generated an annotated video, frame-level summary CSV, and landmark-level CSV.
+Backend API:
 
-**Validation boundary:** This experiment validates saved-video ingestion and pose estimation across the complete video. It does not yet validate temporal identity tracking, repetition detection, clinical accuracy, or real-time camera performance. The source exercise video is retained locally and is not included in this repository.
+```text
+http://127.0.0.1:8000
+```
+
+Interactive API documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### Start the frontend
+
+Open another terminal:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Open the application:
+
+```text
+http://localhost:5173
+```
+
+Make sure the backend is running before using live monitoring or video processing.
+
+---
+
+## 9. Application Workflow
+
+### Live Monitoring
+
+1. Open the Live Monitoring page.
+2. Provide the required consent.
+3. Select an available camera.
+4. Start monitoring.
+5. The browser captures video frames.
+6. Frames are transmitted to the backend through WebSocket.
+7. The backend performs person detection and pose estimation.
+8. Annotated frames and pose metadata are displayed.
+9. Stop monitoring to close the session.
+
+### Video Analysis
+
+1. Open the Video Analysis page.
+2. Select a supported video file.
+3. Upload the recording.
+4. The backend processes the video.
+5. Monitor the processing status.
+6. Review the generated output files when processing completes.
+
+Generated outputs include:
+
+- Annotated video.
+- Landmark CSV.
+- Frame summary CSV.
+
+---
+
+## 10. Backend API
+
+The backend exposes REST endpoints and a WebSocket endpoint.
+
+| Interface | Endpoint | Purpose |
+|---|---|---|
+| Live Monitoring | `/api/v1/live/ws` | Real-time frame processing |
+| Video Analysis | `/api/v1/videos` | Video upload and processing workflow |
+| Sessions | `/api/v1/sessions` | Session management |
+
+The exact HTTP methods and request schemas are defined in the backend API modules and can be inspected through the interactive API documentation at `/docs`.
+
+### WebSocket Communication
+
+Live Monitoring uses:
+
+```text
+ws://127.0.0.1:8000/api/v1/live/ws
+```
+
+The frontend sends image frames, and the backend returns pose-processing results and annotated image data.
+
+---
+
+## 11. Machine Learning Models
+
+The current vision pipeline uses ONNX-format MediaPipe models.
+
+| Model | Purpose |
+|---|---|
+| `person_detection_mediapipe_2023mar.onnx` | Person detection |
+| `pose_estimation_mediapipe_2023mar.onnx` | Human pose estimation |
+
+### Vision Pipeline
+
+**Person Detection → Pose Estimation → Landmark Processing → Visualization**
+
+The pipeline uses detected person regions to support pose estimation and produces frame-level landmark information for visualization and analysis.
+
+---
+
+## 12. Testing
+
+Run backend tests from the repository root:
+
+```powershell
+pytest -q
+```
+
+Build the frontend for production:
+
+```powershell
+cd frontend
+npm run build
+```
+
+The frontend build runs TypeScript checks and generates optimized production assets in `frontend/dist/`.
+
+---
+
+## 13. Privacy and Data Handling
+
+SAACHIVYA MEDICAL is designed around local processing and local data storage during development.
+
+- Camera access requires browser permission.
+- Live monitoring includes a consent step.
+- Uploaded videos are processed by the local backend.
+- Session metadata is stored in SQLite.
+- Uploaded videos and generated processing outputs are runtime data and should not be committed to GitHub.
+- Users should handle recordings and exported data responsibly.
+
+Before deploying the application for real-world use, additional security, access control, retention, and consent requirements must be implemented and validated.
+
+---
+
+## 14. Current Limitations
+
+This project is under active development.
+
+Current limitations include:
+
+- Pose estimation quality depends on camera placement, lighting, occlusion, and video quality.
+- Live processing performance depends on available hardware and input resolution.
+- Pose landmarks are not equivalent to clinical measurements.
+- Full temporal movement classification and repetition counting are not yet represented as completed production features.
+- Therapist review and advanced session analytics require further development.
+- The application has not been established as a clinically validated medical device.
+
+---
+
+## 15. Roadmap
+
+Planned development areas include:
+
+- [ ] Temporal movement analysis.
+- [ ] Repetition detection and counting.
+- [ ] Movement-event segmentation.
+- [ ] Session timeline and interval-based review.
+- [ ] Exportable session reports.
+- [ ] Enhanced observability and quality indicators.
+- [ ] More comprehensive automated testing.
+- [ ] Improved performance and deployment workflows.
+- [ ] Secure user authentication and access control.
+
+---
+
+## 16. Disclaimer
+
+SAACHIVYA MEDICAL is a software development and research project focused on computer vision-based human movement observation.
+
+It is intended to support visualization and review of movement data. It does not diagnose medical conditions, provide treatment recommendations, or replace professional medical assessment.
+
+All outputs should be interpreted by appropriately qualified professionals in the relevant context.
+
+---
+
+## Author and Repository
+
+**GitHub:** [sainathgoud1229](https://github.com/sainathgoud1229)
+
+**Repository:** [SAACHIVYA MEDICAL — Homex-b](https://github.com/sainathgoud1229/Homex-b)
+
+---
+
+*Built with Python, FastAPI, React, TypeScript, OpenCV, and MediaPipe ONNX.*
