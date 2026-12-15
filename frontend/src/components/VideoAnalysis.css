@@ -477,3 +477,114 @@
     align-self: flex-start;
   }
 }
+
+/* Posture observation timeline */
+
+.posture-timeline-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0 16px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.posture-timeline-toolbar select {
+  background: #111827;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 9px 14px;
+  outline: none;
+  cursor: pointer;
+}
+
+.posture-timeline-toolbar select:focus {
+  border-color: #38bdf8;
+}
+
+.posture-timeline-toolbar > span {
+  margin-left: auto;
+}
+
+.posture-table-container {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid #263244;
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+
+.posture-timeline-table {
+  width: 100%;
+  min-width: 740px;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.posture-timeline-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #111827;
+  color: #94a3b8;
+  font-weight: 600;
+  padding: 14px;
+  white-space: nowrap;
+}
+
+.posture-timeline-table td {
+  padding: 12px 14px;
+  color: #e2e8f0;
+  border-top: 1px solid #263244;
+  font-variant-numeric: tabular-nums;
+}
+
+.posture-timeline-table tbody tr:hover {
+  background: rgba(56, 189, 248, 0.06);
+}
+
+.posture-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: rgba(56, 189, 248, 0.10);
+  color: #7dd3fc;
+}
+
+.posture-both_hands_raised,
+.posture-left_hand_raised,
+.posture-right_hand_raised {
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+}
+
+.posture-both_hands_lowered,
+.posture-neither_hand_raised {
+  background: rgba(59, 130, 246, 0.12);
+  color: #93c5fd;
+}
+
+.posture-unknown,
+.posture-left_raised_right_unknown,
+.posture-right_raised_left_unknown {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+
+.posture-timeline-table button {
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .posture-timeline-toolbar > span {
+    margin-left: 0;
+    width: 100%;
+  }
+}

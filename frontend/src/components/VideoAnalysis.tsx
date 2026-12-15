@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
@@ -19,6 +19,7 @@ import {
   type VideoJobResponse,
 } from '../services/videoApi'
 
+import PostureTimeline from './PostureTimeline'
 import './VideoAnalysis.css'
 
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024
@@ -28,6 +29,29 @@ function formatSeconds(value: number): string {
 }
 
 function VideoAnalysis() {
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  const seekToTimestamp = (seconds: number) => {
+    const player = videoRef.current
+
+    if (!player || !Number.isFinite(seconds) || seconds < 0) {
+      return
+    }
+
+    if (player.readyState === 0) return
+
+    player.pause()
+
+    player.currentTime = Number.isFinite(player.duration)
+      ? Math.min(seconds, player.duration)
+      : seconds
+
+    player.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+  }
+
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
   const [job, setJob] = useState<VideoJobResponse | null>(null)
@@ -347,6 +371,7 @@ function VideoAnalysis() {
                     </div>
 
                     <video
+                      ref={videoRef}
                       className="video-preview"
                       controls
                       preload="metadata"
@@ -355,6 +380,14 @@ function VideoAnalysis() {
                       Your browser does not support video playback.
                     </video>
                   </section>
+
+                  {results.posture_timeline && (
+                    <PostureTimeline
+                      key={job.job_id}
+                      timelineUrl={results.posture_timeline}
+                      onSeek={seekToTimestamp}
+                    />
+                  )}
 
                   <section className="video-output-panel">
                     <h3>Analysis data exports</h3>

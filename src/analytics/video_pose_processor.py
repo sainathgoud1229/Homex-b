@@ -8,6 +8,7 @@ import pandas as pd
 
 from src.input import VideoReader
 from src.vision.pose_pipeline import PosePipeline
+from src.analytics.posture_estimator import PostureEstimator
 
 
 POSE_LANDMARK_NAMES = [
@@ -211,6 +212,8 @@ def process_video(
         pose_model_path=pose_model,
     )
 
+    posture_estimator = PostureEstimator()
+
     landmark_rows = []
     frame_rows = []
     writer = None
@@ -325,6 +328,26 @@ def process_video(
                     2,
                 )
 
+                # Estimate posture from observable landmarks.
+                posture = posture_estimator.estimate(landmarks)
+
+                posture_label = (
+                    posture["hand_raise_status"]
+                    .replace("_", " ")
+                    .title()
+                )
+
+                cv2.putText(
+                    annotated,
+                    f"Posture: {posture_label}",
+                    (15, max(25, output_height - 45)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.65,
+                    (0, 255, 255),
+                    2,
+                    cv2.LINE_AA,
+                )
+
                 writer.write(annotated)
 
                 frame_rows.append({
@@ -340,6 +363,13 @@ def process_video(
                     "observable_landmark_count": observable_count,
                     "observability_status": observability_status,
                     "inference_seconds": inference_seconds,
+                    "left_arm": posture["left_arm"],
+                    "right_arm": posture["right_arm"],
+                    "hand_raise_status": posture["hand_raise_status"],
+                    "left_arm_direction": posture["left_arm_direction"],
+                    "right_arm_direction": posture["right_arm_direction"],
+                    "posture_analysis_available": posture["analysis_available"],
+                    "posture_method": "rule_based_2d",
                 })
 
                 landmark_rows.extend(
@@ -402,6 +432,13 @@ def process_video(
         "observable_landmark_count",
         "observability_status",
         "inference_seconds",
+        "left_arm",
+        "right_arm",
+        "hand_raise_status",
+        "left_arm_direction",
+        "right_arm_direction",
+        "posture_analysis_available",
+        "posture_method",
     ]
 
     pd.DataFrame(

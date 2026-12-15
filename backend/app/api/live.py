@@ -16,6 +16,7 @@ from backend.app.storage.session_repository import (
     utc_now,
 )
 from src.vision.pose_pipeline import PosePipeline
+from src.analytics.posture_estimator import PostureEstimator
 
 
 router = APIRouter(tags=["Live Monitoring"])
@@ -98,6 +99,8 @@ async def live_monitoring(websocket: WebSocket):
             "message": "Live pose observation is ready.",
         })
 
+        posture_estimator = PostureEstimator()
+
         # Receive and process camera frames.
         while True:
             frame_bytes = await websocket.receive_bytes()
@@ -147,6 +150,28 @@ async def live_monitoring(websocket: WebSocket):
                 annotated, landmarks, summary = await asyncio.to_thread(
                     pipeline.process_frame,
                     frame,
+                )
+
+                # Generate posture observations from pose landmarks.
+                posture = posture_estimator.estimate(landmarks)
+
+                summary["posture"] = posture
+
+                posture_label = (
+                    posture["hand_raise_status"]
+                    .replace("_", " ")
+                    .title()
+                )
+
+                cv2.putText(
+                    annotated,
+                    f"Posture: {posture_label}",
+                    (10, max(25, annotated.shape[0] - 20)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.65,
+                    (0, 255, 255),
+                    2,
+                    cv2.LINE_AA,
                 )
 
                 success, output_buffer = cv2.imencode(

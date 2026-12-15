@@ -48,6 +48,11 @@ def serialize_job(job: dict) -> VideoJobResponse:
             "frame_summary": f"/api/v1/videos/{job_id}/files/frame_summary",
         }
 
+    if result_urls is not None and "posture_timeline" in (job.get("files") or {}):
+        result_urls["posture_timeline"] = (
+            f"/api/v1/videos/{job_id}/files/posture_timeline"
+        )
+
     return VideoJobResponse(
         job_id=job_id,
         session_id=job["session_id"],
@@ -204,6 +209,7 @@ def download_video_result(job_id: str, file_type: str):
         "annotated_video": ("annotated_video", "video/mp4"),
         "landmarks": ("landmarks", "text/csv"),
         "frame_summary": ("frame_summary", "text/csv"),
+        "posture_timeline": ("posture_timeline", "text/csv"),
     }
 
     if file_type not in allowed_files:
@@ -213,7 +219,15 @@ def download_video_result(job_id: str, file_type: str):
         )
 
     file_key, media_type = allowed_files[file_type]
-    file_path = Path(job["files"][file_key]).resolve()
+    file_value = (job.get("files") or {}).get(file_key)
+
+    if not file_value:
+        raise HTTPException(
+            status_code=404,
+            detail="Result file not available.",
+        )
+
+    file_path = Path(file_value).resolve()
     expected_directory = (RESULTS_DIR / job_id).resolve()
 
     if file_path.parent != expected_directory or not file_path.is_file():

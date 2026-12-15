@@ -69,3 +69,5 @@ htmlcov/
 
 # Backend runtime files
 backend/logs/
+
+/data/test_videos/
