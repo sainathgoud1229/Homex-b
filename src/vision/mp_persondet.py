@@ -85,8 +85,19 @@ class MPPersonDet:
         xy2 = (cxy_delta + wh_delta / 2 + self.anchors) * scale
         boxes = np.concatenate([xy1, xy2], axis=1)
         boxes -= [pad_bias[0], pad_bias[1], pad_bias[0], pad_bias[1]]
-        # NMS
-        keep_idx = cv.dnn.NMSBoxes(boxes, score, self.score_threshold, self.nms_threshold, top_k=self.topK)
+        # Convert xyxy coordinates to xywh for OpenCV NMS.
+        # Preserve original boxes for downstream pose estimation.
+        nms_boxes = boxes.copy()
+        nms_boxes[:, 2:] = boxes[:, 2:] - boxes[:, :2]
+
+        # Non-Maximum Suppression.
+        keep_idx = cv.dnn.NMSBoxes(
+            nms_boxes,
+            score,
+            self.score_threshold,
+            self.nms_threshold,
+            top_k=self.topK,
+        )
         if len(keep_idx) == 0:
             return np.empty(shape=(0, 13))
         selected_score = score[keep_idx]

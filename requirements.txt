@@ -1,1 +1,4 @@
-# Project dependencies will be added after compatibility testing.
+# SCARB AI core and FastAPI backend dependencies.
+# Install with: python -m pip install -r requirements.txt
+# FFmpeg and frontend Node.js dependencies are installed separately.
+-r backend/requirements.txt

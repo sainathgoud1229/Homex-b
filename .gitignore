@@ -1,4 +1,4 @@
-﻿.venv/
+.venv/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
@@ -71,3 +71,20 @@ htmlcov/
 backend/logs/
 
 /data/test_videos/
+
+# ============================================================
+# SCARB AI - Local observation data and generated artifacts
+# ============================================================
+
+/outputs/
+/data/test_videos/
+/data/private/
+/data/recordings/
+/backend/uploads/
+/backend/results/
+
+# Local logs, credentials and databases
+*.log
+*.sqlite3
+*.sqlite
+*.db
