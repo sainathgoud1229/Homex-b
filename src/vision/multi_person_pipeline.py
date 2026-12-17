@@ -6,6 +6,8 @@ import numpy as np
 from src.vision.pose_quality import PoseQualityValidator
 from src.vision.head_estimator import HeadRegionEstimator
 from src.vision.person_tracker import PersonTracker
+from src.analytics.posture_estimator import PostureEstimator
+from src.analytics.body_orientation import BodyOrientationEstimator
 
 from src.vision.pose_pipeline import (
     PosePipeline,
@@ -25,6 +27,7 @@ class MultiPersonPosePipeline(PosePipeline):
         pose_threshold=0.5,
         landmark_threshold=0.5,
         max_persons=10,
+        orientation_mirrored=None,
     ):
         if not isinstance(max_persons, int) or max_persons < 1:
             raise ValueError("max_persons must be a positive integer.")
@@ -38,6 +41,10 @@ class MultiPersonPosePipeline(PosePipeline):
         )
 
         self.max_persons = max_persons
+        self.posture_estimator = PostureEstimator()
+        self.orientation_estimator = BodyOrientationEstimator(
+            mirrored=orientation_mirrored
+        )
         self.head_estimator = HeadRegionEstimator()
 
         self.person_tracker = PersonTracker(
@@ -214,6 +221,14 @@ class MultiPersonPosePipeline(PosePipeline):
 
         for person in people:
 
+            person["posture"] = (
+                self._estimate_person_posture(person)
+            )
+
+            person["body_orientation"] = (
+                self.orientation_estimator.estimate(person)
+            )
+
             if person["pose_available"]:
                 self._draw_person(annotated, person)
 
@@ -225,6 +240,14 @@ class MultiPersonPosePipeline(PosePipeline):
             "unprocessed_detections": total_detections - len(people),
             "total_observable_landmarks": sum(
                 person["observable_landmarks"]
+                for person in people
+            ),
+            "posture_available_count": sum(
+                person["posture"]["analysis_available"]
+                for person in people
+            ),
+            "posture_unavailable_count": sum(
+                not person["posture"]["analysis_available"]
                 for person in people
             ),
             "tracking_enabled": True,
@@ -267,6 +290,51 @@ class MultiPersonPosePipeline(PosePipeline):
 
         return annotated, people, summary
 
+    def _estimate_person_posture(self, person):
+        """Estimate posture independently for one person."""
+
+        unknown = self.posture_estimator.estimate([])
+
+        if not person.get("pose_available", False):
+            return {
+                **unknown,
+                "observation_status": "pose_unavailable",
+                "method": "rule_based_2d",
+            }
+
+        quality = person.get(
+            "quality", {}
+        ).get("quality_status")
+
+        if quality not in {"valid", "partial"}:
+            return {
+                **unknown,
+                "observation_status": "pose_requires_review",
+                "method": "rule_based_2d",
+            }
+
+        result = self.posture_estimator.estimate(
+            person.get("landmarks", [])
+        )
+
+        if not result["analysis_available"]:
+            status = "insufficient_observable_landmarks"
+
+        elif "unknown" in (
+            result["left_arm"],
+            result["right_arm"],
+        ):
+            status = "partial_observation"
+
+        else:
+            status = "observation_available"
+
+        return {
+            **result,
+            "observation_status": status,
+            "method": "rule_based_2d",
+        }
+
     @staticmethod
     def _draw_person(image, person):
         """Draw observable keypoints for one detected person."""
@@ -274,6 +342,19 @@ class MultiPersonPosePipeline(PosePipeline):
         x1, y1, x2, y2 = person["bbox"]
 
         records = person["landmarks"]
+
+        # Facial landmarks remain available internally for
+        # head estimation but are not rendered individually.
+        body_records = {
+            int(record["landmark_index"]): record
+            for record in records
+            if 11 <= int(record["landmark_index"]) <= 32
+        }
+
+        body_observable_count = sum(
+            bool(record["observable"])
+            for record in body_records.values()
+        )
 
         quality = person["quality"]
         status = quality["quality_status"]
@@ -294,8 +375,11 @@ class MultiPersonPosePipeline(PosePipeline):
 
         for start_index, end_index in POSE_CONNECTIONS:
 
-            start = records[start_index]
-            end = records[end_index]
+            start = body_records.get(start_index)
+            end = body_records.get(end_index)
+
+            if start is None or end is None:
+                continue
 
             if start["observable"] and end["observable"]:
 
@@ -311,7 +395,7 @@ class MultiPersonPosePipeline(PosePipeline):
 
                 cv2.line(image, p1, p2, color, 2)
 
-        for record in records:
+        for record in body_records.values():
 
             if record["observable"]:
 
@@ -349,6 +433,35 @@ class MultiPersonPosePipeline(PosePipeline):
                 cv2.LINE_AA,
             )
 
+        # Display neutral per-person arm posture observations.
+        posture = person.get("posture")
+
+        if posture is not None:
+
+            left = posture.get("left_arm", "unknown")
+            right = posture.get("right_arm", "unknown")
+
+            posture_label = (
+                f"L: {left.replace('_', ' ')} | "
+                f"R: {right.replace('_', ' ')}"
+            )
+
+            text_y = min(
+                image.shape[0] - 8,
+                max(16, y2 - 8),
+            )
+
+            cv2.putText(
+                image,
+                posture_label,
+                (max(0, x1), text_y),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                (255, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
+
         head = person["head_region"]
 
         if head["available"]:
@@ -370,7 +483,7 @@ class MultiPersonPosePipeline(PosePipeline):
 
         label = (
             f"Detection {person['detection_index']} | "
-            f"{person['observable_landmarks']}/33 | "
+            f"Body: {body_observable_count}/22 | "
             f"{status}"
         )
 

@@ -12,6 +12,7 @@ import numpy as np
 
 from src.vision.mp_persondet import MPPersonDet
 from src.vision.mp_pose import MPPose
+from src.vision.head_estimator import HeadRegionEstimator
 
 
 POSE_LANDMARK_NAMES = [
@@ -68,6 +69,16 @@ POSE_CONNECTIONS = [
     (9, 10),
 ]
 
+BODY_LANDMARK_INDICES = frozenset(range(11, 33))
+
+BODY_CONNECTIONS = [
+    (start, end)
+    for start, end in POSE_CONNECTIONS
+    if start in BODY_LANDMARK_INDICES
+    and end in BODY_LANDMARK_INDICES
+]
+
+
 class PosePipeline:
     """Run person detection and pose estimation on an image frame."""
 
@@ -82,6 +93,7 @@ class PosePipeline:
         self.person_model_path = Path(person_model_path)
         self.pose_model_path = Path(pose_model_path)
         self.landmark_threshold = landmark_threshold
+        self.head_estimator = HeadRegionEstimator()
 
         if not self.person_model_path.is_file():
             raise FileNotFoundError(
@@ -215,7 +227,10 @@ class PosePipeline:
 
         # Draw only landmarks passing the observability checks.
         for record in records:
-            if record["observable"]:
+            if (
+                record["landmark_index"] in BODY_LANDMARK_INDICES
+                and record["observable"]
+            ):
                 point = (
                     int(round(record["x"])),
                     int(round(record["y"])),
@@ -223,7 +238,7 @@ class PosePipeline:
                 cv2.circle(annotated, point, 4, (0, 255, 0), -1)
 
         # Draw connections only when both endpoints are observable.
-        for start_index, end_index in POSE_CONNECTIONS:
+        for start_index, end_index in BODY_CONNECTIONS:
             start = records[start_index]
             end = records[end_index]
 
@@ -245,13 +260,42 @@ class PosePipeline:
                     2,
                 )
 
+        # Facial points are used internally to estimate
+        # the head region, but are not drawn individually.
+        head = self.head_estimator.estimate(
+            records,
+            width,
+            height,
+        )
+
+        if head["available"]:
+            cv2.ellipse(
+                annotated,
+                tuple(head["center"]),
+                tuple(head["axes"]),
+                head["angle"],
+                0,
+                360,
+                (255, 200, 0),
+                2,
+                cv2.LINE_AA,
+            )
+
+        # Preserve the original internal observability metric
+        # for existing analytics and API compatibility.
         visible_count = sum(
             record["observable"] for record in records
         )
 
+        body_visible_count = sum(
+            record["observable"]
+            for record in records
+            if record["landmark_index"] in BODY_LANDMARK_INDICES
+        )
+
         cv2.putText(
             annotated,
-            f"Pose landmarks: {visible_count}/33",
+            f"Body landmarks: {body_visible_count}/22",
             (20, 35),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.8,

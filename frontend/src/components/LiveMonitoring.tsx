@@ -585,13 +585,13 @@ function LiveMonitoring() {
           </div>
 
           <div className="live-metric-card">
-            <span>Observable landmarks</span>
+            <span>Observable body landmarks</span>
             <strong>
-              {summary ? `${observableCount} / ${landmarks.length}` : '—'}
+              {summary ? `${observableCount} / 22` : '—'}
             </strong>
             <small>
               {summary
-                ? `${summary.landmarks_detected} landmarks detected`
+                ? `${summary.landmarks_detected} body landmarks detected`
                 : 'Waiting for pose observations'}
             </small>
           </div>

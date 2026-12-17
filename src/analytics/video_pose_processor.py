@@ -7,7 +7,10 @@ import cv2
 import pandas as pd
 
 from src.input import VideoReader
-from src.vision.pose_pipeline import PosePipeline
+from src.vision.pose_pipeline import (
+    PosePipeline,
+    BODY_LANDMARK_INDICES,
+)
 from src.analytics.posture_estimator import PostureEstimator
 
 
@@ -93,17 +96,18 @@ def _build_landmark_rows(
     scale_x,
     scale_y,
 ):
-    """Create 33 landmark rows; preserve unknown values as unknown."""
+    """Create 22 body landmark rows; preserve unknown values as unknown."""
     landmark_lookup = {}
 
     for landmark in landmarks:
         index = int(landmark["landmark_index"])
-        if 0 <= index < len(POSE_LANDMARK_NAMES):
+        if index in BODY_LANDMARK_INDICES:
             landmark_lookup[index] = landmark
 
     rows = []
 
-    for index, landmark_name in enumerate(POSE_LANDMARK_NAMES):
+    for index in sorted(BODY_LANDMARK_INDICES):
+        landmark_name = POSE_LANDMARK_NAMES[index]
         landmark = landmark_lookup.get(index)
 
         base = {
@@ -151,6 +155,14 @@ def _build_landmark_rows(
     return rows
 
 
+def _count_observable_body_landmarks(landmarks):
+    return sum(
+        bool(record.get("observable", False))
+        for record in landmarks
+        if int(record["landmark_index"]) in BODY_LANDMARK_INDICES
+    )
+
+
 def _get_observability_status(person_detected, landmarks, summary):
     """Classify frame-level tracking availability without guessing."""
     if not person_detected:
@@ -159,11 +171,11 @@ def _get_observability_status(person_detected, landmarks, summary):
     if not landmarks or summary.get("pose_confidence") is None:
         return "Pose unavailable"
 
-    observable_count = int(
-        summary.get("landmarks_detected", 0) or 0
+    observable_count = _count_observable_body_landmarks(
+        landmarks
     )
 
-    if observable_count >= 33:
+    if observable_count >= len(BODY_LANDMARK_INDICES):
         return "Observable"
 
     if observable_count > 0:
@@ -298,8 +310,8 @@ def process_video(
                     summary.get("person_detected", False)
                 )
 
-                observable_count = int(
-                    summary.get("landmarks_detected", 0) or 0
+                observable_count = (
+                    _count_observable_body_landmarks(landmarks)
                 )
 
                 observability_status = _get_observability_status(

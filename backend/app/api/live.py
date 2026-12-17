@@ -15,7 +15,10 @@ from backend.app.storage.session_repository import (
     update_session,
     utc_now,
 )
-from src.vision.pose_pipeline import PosePipeline
+from src.vision.pose_pipeline import (
+    PosePipeline,
+    BODY_LANDMARK_INDICES,
+)
 from src.analytics.posture_estimator import PostureEstimator
 
 
@@ -190,6 +193,26 @@ async def live_monitoring(websocket: WebSocket):
                 )
                 timestamp = format_elapsed_timestamp(elapsed_seconds)
 
+                # Remove individual facial coordinates at
+                # the public WebSocket response boundary.
+                body_landmarks = [
+                    record
+                    for record in landmarks
+                    if int(record["landmark_index"])
+                    in BODY_LANDMARK_INDICES
+                ]
+
+                public_summary = {
+                    **summary,
+                    "landmarks_detected": sum(
+                        bool(record.get("observable", False))
+                        for record in body_landmarks
+                    ),
+                    "landmarks_expected": len(
+                        BODY_LANDMARK_INDICES
+                    ),
+                }
+
                 # Send structured observation metadata first.
                 await websocket.send_json({
                     "type": "result",
@@ -197,8 +220,8 @@ async def live_monitoring(websocket: WebSocket):
                     "frame_index": frame_index,
                     "timestamp": timestamp,
                     "timestamp_seconds": round(elapsed_seconds, 3),
-                    "summary": summary,
-                    "landmarks": landmarks,
+                    "summary": public_summary,
+                    "landmarks": body_landmarks,
                 })
 
                 # Send the annotated frame as a binary JPEG message.
