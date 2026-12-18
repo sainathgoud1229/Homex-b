@@ -27,12 +27,22 @@ class MovementFeatureExtractor:
         groups = defaultdict(list)
         frame_landmarks = defaultdict(dict)
         seen = set()
+        session_ids = set()
 
         # Prepare and validate retained observations.
 
         for record in records:
 
             row = dict(record)
+
+            # Track numbers restart in each session. Legacy batches may
+            # omit session IDs only when every row omits them.
+            session = row.get("session_id")
+            if "session_id" in row and (session is None or not str(session).strip()):
+                raise ValueError("Empty session ID")
+            session_ids.add(str(session) if session is not None else None)
+            if len(session_ids) > 1:
+                raise ValueError("Mixed sessions in movement features")
 
             row["frame_index"] = int(row["frame_index"])
             row["track_id"] = int(row["track_id"])

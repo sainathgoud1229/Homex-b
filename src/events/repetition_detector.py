@@ -130,6 +130,9 @@ class RepetitionDetector:
 
             input_records += 1
 
+            if "session_id" in record and str(record["session_id"]) != str(session_id):
+                raise ValueError("Repetition input session mismatch.")
+
             if record["landmark_name"] not in self.landmarks:
                 continue
 
@@ -188,6 +191,7 @@ class RepetitionDetector:
         analysed_windows = 0
         eligible_runs = 0
         suppressed_candidates = 0
+        continuous_windows = 0
 
         for (track_id, landmark, run_id), rows in sorted(
             groups.items()
@@ -235,6 +239,7 @@ class RepetitionDetector:
                     reasons["discontinuous_frame_indices"] += 1
                     continue
 
+                usable_window = False
                 for axis in ["x", "y"]:
 
                     values = [
@@ -250,6 +255,14 @@ class RepetitionDetector:
                         times,
                         values,
                     )
+
+                    # Count each window once if either axis passed input validation.
+                    if not usable_window and evidence["reason"] not in {
+                        "insufficient_samples", "non_finite_signal",
+                        "discontinuous_or_irregular_timestamps", "insufficient_duration",
+                    }:
+                        continuous_windows += 1
+                        usable_window = True
 
                     if not evidence["periodicity_supported"]:
 
@@ -437,6 +450,7 @@ class RepetitionDetector:
             "available_signal_runs": len(groups),
             "eligible_signal_runs": eligible_runs,
             "analysed_windows": analysed_windows,
+            "continuous_windows": continuous_windows,
             "candidate_count": len(candidates),
             "suppressed_overlapping_candidates": (
                 suppressed_candidates
@@ -445,7 +459,7 @@ class RepetitionDetector:
             "is_synthetic_test": is_synthetic_test,
             "analysis_status": (
                 "insufficient_continuous_observation"
-                if eligible_runs == 0
+                if continuous_windows == 0
                 else "candidates_require_review"
                 if candidates and not is_synthetic_test
                 else "analysis_completed"

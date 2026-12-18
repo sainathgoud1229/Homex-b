@@ -52,10 +52,17 @@ class TemporalSmoother:
 
         groups = defaultdict(list)
         seen = set()
+        sessions = set()
 
         for record in records:
 
             row = dict(record)
+            session = row.get("session_id")
+            if "session_id" in row and (session is None or not str(session).strip()):
+                raise ValueError("Empty session ID")
+            sessions.add(str(session) if session is not None else None)
+            if len(sessions) > 1:
+                raise ValueError("Mixed sessions in temporal smoothing")
 
             row["frame_index"] = int(row["frame_index"])
             row["track_id"] = int(row["track_id"])
