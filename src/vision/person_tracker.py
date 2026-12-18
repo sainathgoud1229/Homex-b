@@ -212,6 +212,24 @@ class PersonTracker:
             "track_confirmed": track.hits >= 3,
         }
 
+    def update_poses(self, people):
+        """Advance one frame using only boxes supported by usable poses.
+
+        Keep the original pose and quality information available for review.
+        Excluded observations receive the normal unavailable tracking fields.
+        """
+        observations = []
+        for person in people:
+            status = (person.get("quality") or {}).get("quality_status")
+            accepted = person.get("pose_available") and status in {"valid", "partial"}
+            observations.append({"bbox": person.get("bbox") if accepted else None})
+
+        self.update(observations)
+        for person, observation in zip(people, observations, strict=True):
+            observation.pop("bbox")
+            person.update(observation)
+        return people
+
     def update(self, people):
         """Assign track metadata to current person observations."""
 

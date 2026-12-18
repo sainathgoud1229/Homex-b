@@ -217,7 +217,7 @@ class MultiPersonPosePipeline(PosePipeline):
             successful_poses += 1
 
 
-        self.person_tracker.update(people)
+        self.person_tracker.update_poses(people)
 
         for person in people:
 
