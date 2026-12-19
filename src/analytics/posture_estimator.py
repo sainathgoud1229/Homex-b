@@ -4,6 +4,17 @@ import math
 from typing import Any
 
 
+def upload_posture_status(status: str, left: str, right: str) -> str:
+    """Keep observed arm information in uploaded-video reports only."""
+    if status != "unknown":
+        return status
+    if right == "unknown" and left in ("lowered", "shoulder_level"):
+        return f"left_{left}_right_unknown"
+    if left == "unknown" and right in ("lowered", "shoulder_level"):
+        return f"right_{right}_left_unknown"
+    return status
+
+
 class PostureEstimator:
     """Estimate arm posture using image-space body geometry."""
 

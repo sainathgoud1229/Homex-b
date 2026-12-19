@@ -74,6 +74,7 @@ def serialize_job(job: dict) -> VideoJobResponse:
 async def upload_video(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    multi_person: bool = False,
 ):
     """Validate and save a video, then create its observation session."""
 
@@ -134,6 +135,7 @@ async def upload_video(
                 "job_id": job_id,
                 "file_extension": extension,
                 "file_size_bytes": total_bytes,
+                "multi_person": multi_person,
             },
         )
 
@@ -162,6 +164,7 @@ async def upload_video(
         job_id,
         session_id,
         str(input_path),
+        **({"multi_person": True} if multi_person else {}),
     )
 
     return VideoUploadResponse(

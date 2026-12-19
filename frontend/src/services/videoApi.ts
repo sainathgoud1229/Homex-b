@@ -11,6 +11,7 @@ export interface VideoUploadResponse {
 }
 
 export interface VideoMetrics {
+  track_count?: number
   processed_frames: number
   landmark_records: number
   elapsed_seconds: number
@@ -49,11 +50,11 @@ async function requestJson<T>(
   return response.json() as Promise<T>
 }
 
-export async function uploadVideo(file: File): Promise<VideoUploadResponse> {
+export async function uploadVideo(file: File, multiPerson = false): Promise<VideoUploadResponse> {
   const formData = new FormData()
   formData.append('file', file)
 
-  return requestJson<VideoUploadResponse>('/api/v1/videos', {
+  return requestJson<VideoUploadResponse>(multiPerson ? '/api/v1/videos?multi_person=true' : '/api/v1/videos', {
     method: 'POST',
     body: formData,
   })
@@ -77,6 +78,7 @@ export function getResultUrl(path: string): string {
 
 
 export interface PostureInterval {
+  track_id?: number
   session_id: string
   start_frame: number
   end_frame: number
@@ -133,6 +135,7 @@ export async function getPostureTimeline(
     )
 
     const interval: PostureInterval = {
+      ...(headers.includes('track_id') ? { track_id: Number(row.track_id) } : {}),
       session_id: row.session_id,
       start_frame: Number(row.start_frame),
       end_frame: Number(row.end_frame),
@@ -153,6 +156,8 @@ export async function getPostureTimeline(
     ]
 
     if (
+      (interval.track_id !== undefined &&
+        (!Number.isSafeInteger(interval.track_id) || interval.track_id < 1)) ||
       numbers.some((value) => !Number.isFinite(value) || value < 0) ||
       !Number.isInteger(interval.start_frame) ||
       !Number.isInteger(interval.end_frame) ||

@@ -11,7 +11,7 @@ from src.vision.pose_pipeline import (
     PosePipeline,
     BODY_LANDMARK_INDICES,
 )
-from src.analytics.posture_estimator import PostureEstimator
+from src.analytics.posture_estimator import PostureEstimator, upload_posture_status
 
 
 POSE_LANDMARK_NAMES = [
@@ -343,11 +343,10 @@ def process_video(
                 # Estimate posture from observable landmarks.
                 posture = posture_estimator.estimate(landmarks)
 
-                posture_label = (
-                    posture["hand_raise_status"]
-                    .replace("_", " ")
-                    .title()
+                upload_status = upload_posture_status(
+                    posture["hand_raise_status"], posture["left_arm"], posture["right_arm"]
                 )
+                posture_label = upload_status.replace("_", " ").title()
 
                 cv2.putText(
                     annotated,
@@ -377,7 +376,7 @@ def process_video(
                     "inference_seconds": inference_seconds,
                     "left_arm": posture["left_arm"],
                     "right_arm": posture["right_arm"],
-                    "hand_raise_status": posture["hand_raise_status"],
+                    "hand_raise_status": upload_status,
                     "left_arm_direction": posture["left_arm_direction"],
                     "right_arm_direction": posture["right_arm_direction"],
                     "posture_analysis_available": posture["analysis_available"],

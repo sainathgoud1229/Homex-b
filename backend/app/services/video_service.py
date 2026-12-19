@@ -73,6 +73,7 @@ def process_video_job(
     job_id: str,
     session_id: str,
     input_path: str,
+    *, multi_person: bool = False,
 ) -> None:
     """Run ONNX video processing and synchronize session status."""
 
@@ -104,7 +105,15 @@ def process_video_job(
                 f"Pose estimation model not found: {POSE_MODEL}"
             )
 
-        result = process_video(
+        processor = process_video
+        extra = {}
+        if multi_person:
+            from src.analytics.tracked_upload import process_tracked_video
+            processor = process_tracked_video
+            extra["timeline_csv"] = posture_timeline_csv
+
+        result = processor(
+            **extra,
             input_video=input_path,
             person_model=PERSON_MODEL,
             pose_model=POSE_MODEL,
@@ -116,28 +125,29 @@ def process_video_job(
             max_frames=None,
         )
 
-        # Generate timestamped posture observation intervals.
-        capture = cv2.VideoCapture(str(raw_video))
+        if not multi_person:
+            # Generate timestamped posture observation intervals.
+            capture = cv2.VideoCapture(str(raw_video))
 
-        try:
-            if not capture.isOpened():
-                raise RuntimeError("Cannot open annotated video for timeline generation.")
+            try:
+                if not capture.isOpened():
+                    raise RuntimeError("Cannot open annotated video for timeline generation.")
 
-            source_fps = float(capture.get(cv2.CAP_PROP_FPS))
-        finally:
-            capture.release()
+                source_fps = float(capture.get(cv2.CAP_PROP_FPS))
+            finally:
+                capture.release()
 
-        frame_data = pd.read_csv(frame_summary_csv)
+            frame_data = pd.read_csv(frame_summary_csv)
 
-        posture_timeline = build_posture_timeline(
-            frames=frame_data,
-            fps=source_fps,
-        )
+            posture_timeline = build_posture_timeline(
+                frames=frame_data,
+                fps=source_fps,
+            )
 
-        posture_timeline.to_csv(
-            posture_timeline_csv,
-            index=False,
-        )
+            posture_timeline.to_csv(
+                posture_timeline_csv,
+                index=False,
+            )
 
         # Encode the annotated output for browser playback.
         encode_browser_video(
@@ -164,6 +174,9 @@ def process_video_job(
                 result["average_inference_seconds"]
             ),
         }
+
+        if multi_person:
+            metrics["track_count"] = result["track_count"]
 
         update_session(
             session_id,

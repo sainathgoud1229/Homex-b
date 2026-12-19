@@ -14,6 +14,7 @@ import {
 } from '../services/videoApi'
 
 interface PostureTimelineProps {
+  tracked?: boolean
   timelineUrl: string
   onSeek: (seconds: number) => void
 }
@@ -26,6 +27,13 @@ const POSTURE_LABELS: Record<string, string> = {
   neither_hand_raised: 'Neither hand raised',
   left_raised_right_unknown: 'Left raised · Right unknown',
   right_raised_left_unknown: 'Right raised · Left unknown',
+  left_lowered_right_unknown: 'Left lowered · Right unknown',
+  right_lowered_left_unknown: 'Right lowered · Left unknown',
+  left_shoulder_level_right_unknown: 'Left at shoulder level · Right unknown',
+  right_shoulder_level_left_unknown: 'Right at shoulder level · Left unknown',
+  track_unavailable: 'Track unavailable',
+  track_tentative: 'Tentative track',
+  pose_requires_review: 'Pose requires review',
   unknown: 'Unknown posture',
 }
 
@@ -44,10 +52,12 @@ function formatPosture(status: string): string {
 }
 
 function PostureTimeline({
+  tracked = false,
   timelineUrl,
   onSeek,
 }: PostureTimelineProps) {
-  const [intervals, setIntervals] = useState<PostureInterval[]>([])
+  const [track, setTrack] = useState('')
+  const [allIntervals, setIntervals] = useState<PostureInterval[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState('all')
@@ -58,6 +68,9 @@ function PostureTimeline({
     getPostureTimeline(timelineUrl, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return
+        if (data.some((row) => (row.track_id !== undefined) !== tracked)) {
+          throw new Error('Timeline does not match the tracking mode.')
+        }
         setIntervals(data)
       })
       .catch((err: unknown) => {
@@ -76,7 +89,19 @@ function PostureTimeline({
       })
 
     return () => controller.abort()
-  }, [timelineUrl])
+  }, [timelineUrl, tracked])
+
+  const tracks = new Set<number>()
+  for (const row of allIntervals) {
+    if (row.track_id !== undefined) tracks.add(row.track_id)
+  }
+  const intervals = tracked
+    ? allIntervals.filter((row) => row.track_id === Number(track))
+    : allIntervals
+  const excluded = new Set(['track_tentative', 'track_unavailable', 'pose_requires_review'])
+  const confirmedFrames = intervals.reduce(
+    (count, row) => count + (excluded.has(row.hand_raise_status) ? 0 : row.frame_count), 0,
+  )
 
   const statuses = Array.from(
     new Set(intervals.map((interval) => interval.hand_raise_status)),
@@ -98,8 +123,12 @@ function PostureTimeline({
     .filter((interval) => interval.hand_raise_status === 'unknown')
     .reduce((total, interval) => total + interval.frame_count, 0)
 
+  const singleArmFrames = intervals
+    .filter((interval) => interval.hand_raise_status.endsWith('_unknown'))
+    .reduce((total, interval) => total + interval.frame_count, 0)
+
   const unknownPercentage =
-    totalFrames > 0 ? (unknownFrames / totalFrames) * 100 : 0
+    confirmedFrames > 0 ? (unknownFrames / confirmedFrames) * 100 : 0
 
   return (
     <section className="video-output-panel">
@@ -117,7 +146,7 @@ function PostureTimeline({
           className="video-download-button"
         >
           <Download size={15} />
-          Export CSV
+          {tracked ? 'Export all tracks CSV' : 'Export CSV'}
         </a>
       </div>
 
@@ -135,7 +164,33 @@ function PostureTimeline({
         </div>
       )}
 
-      {!loading && !error && (
+      {!loading && !error && tracked && (
+        <div className="posture-timeline-toolbar">
+          {tracks.size === 0 ? (
+            <p>No track IDs assigned in this recording.</p>
+          ) : (
+            <>
+              <label htmlFor="review-track">Review track</label>
+              <select
+                id="review-track"
+                value={track}
+                onChange={(event) => {
+                  setTrack(event.target.value)
+                  setFilter('all')
+                }}
+              >
+                <option value="">Select a track</option>
+                {Array.from(tracks).sort((a, b) => a - b).map((id) => (
+                  <option key={id} value={id}>ID {String(id).padStart(3, '0')}</option>
+                ))}
+              </select>
+              {track && <span>Confirmed track frames · {confirmedFrames} / {totalFrames}</span>}
+            </>
+          )}
+        </div>
+      )}
+
+      {!loading && !error && (!tracked || track !== '') && (
         <>
           <div className="video-metrics-grid">
             <article>
@@ -149,8 +204,13 @@ function PostureTimeline({
             </article>
 
             <article>
-              <span>Unknown posture frames</span>
-              <strong>{unknownPercentage.toFixed(1)}%</strong>
+              <span>{tracked ? 'Unknown posture · confirmed frames' : 'Unknown posture frames'}</span>
+              <strong>{confirmedFrames ? `${unknownPercentage.toFixed(1)}%` : '—'}</strong>
+            </article>
+
+            <article>
+              <span>Frames reporting one arm</span>
+              <strong>{singleArmFrames}</strong>
             </article>
           </div>
 
@@ -239,7 +299,10 @@ function PostureTimeline({
 
           <div className="video-upload-note">
             <AlertCircle size={14} />
-            These are automated, frame-based posture observations.
+            {tracked
+              ? 'The video shows all tracks. The table follows only the selected ID. IDs may switch or fragment.'
+              : 'The person shown can change between frames.'}{' '}
+            Partial labels describe only the observed arm.
             Unknown posture does not indicate absence of movement.
             Observations require human verification.
           </div>
