@@ -9,7 +9,6 @@ from backend.app.schemas.session import (
 )
 from backend.app.storage.session_repository import (
     create_session,
-    delete_session,
     get_session,
     list_sessions,
     update_session,
@@ -82,19 +81,3 @@ def update_observation_session(
         )
 
     return session
-
-
-@router.delete("/sessions/{session_id}")
-def delete_observation_session(session_id: str):
-    deleted = delete_session(session_id)
-
-    if not deleted:
-        raise HTTPException(
-            status_code=404,
-            detail="Observation session not found.",
-        )
-
-    return {
-        "message": "Observation session deleted.",
-        "session_id": session_id,
-    }

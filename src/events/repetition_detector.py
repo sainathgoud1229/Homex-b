@@ -50,9 +50,10 @@ class RepetitionDetector:
         min_observability=90.0,
         window_seconds=8.0,
         stride_seconds=4.0,
+        max_frequency=5.0,
     ):
 
-        self.estimator = FrequencyEstimator(fps=fps)
+        self.estimator = FrequencyEstimator(fps=fps, max_frequency=max_frequency)
 
         if not 0 < min_observability <= 100:
             raise ValueError("Invalid observability threshold.")

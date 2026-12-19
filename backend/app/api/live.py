@@ -6,9 +6,10 @@ import time
 
 import cv2
 import numpy as np
+from src.analytics.shared_session import shared_code, link_report
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from backend.app.config import PERSON_MODEL, POSE_MODEL
+from backend.app.config import PERSON_MODEL, POSE_MODEL, CORS_ORIGINS
 from backend.app.storage.session_repository import (
     create_session,
     get_session,
@@ -43,10 +44,84 @@ def format_elapsed_timestamp(seconds: float) -> str:
     )
 
 
+async def movement_stream(socket, session_id, code=None):
+    """One local consented review. Keep frames in the browser only."""
+    from src.analytics.session_movement import MovementSession
+    from src.vision.multi_person_pipeline import MultiPersonPosePipeline
+
+    pipeline = await asyncio.to_thread(MultiPersonPosePipeline, PERSON_MODEL, POSE_MODEL)
+    movement = MovementSession(session_id)
+    await socket.send_json(dict(type="connected", session_id=session_id))
+    start = None
+    last_report = 0
+    count = 0
+    slow_count = 0
+    marker_until = -1.0
+    while True:
+        payload = await socket.receive_bytes()
+        if not payload:
+            break
+        if len(payload) > MAX_FRAME_BYTES:
+            raise ValueError("Camera frame too large")
+        now = time.monotonic()
+        if start is None:
+            start = now
+        seconds = now-start
+        if seconds > 90:
+            break
+        frame = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            raise ValueError("Invalid camera frame")
+        height, width = frame.shape[:2]
+        if width > MAX_FRAME_WIDTH:
+            frame = cv2.resize(frame, (MAX_FRAME_WIDTH, round(height*MAX_FRAME_WIDTH/width)))
+        annotated, people, summary = await asyncio.to_thread(pipeline.process_frame, frame)
+        movement.add(seconds, people)
+        paired = any(
+            samples.get("left_elbow") and samples.get("right_elbow")
+            and samples["left_elbow"][-1][0] == samples["right_elbow"][-1][0] == len(movement.times)-1
+            for samples in movement.samples.values()
+        )
+        if seconds-last_report >= 3:
+            interim = await asyncio.to_thread(movement.report)
+            next_count = sum(t["candidate_count"] for t in interim["tracks"])
+            slow_count = sum(len(t["slow_elbow_reviews"]) for t in interim["tracks"])
+            if next_count > count:
+                marker_until = seconds + 2
+            count = next_count
+            last_report = seconds
+        if seconds <= marker_until:
+            cv2.putText(annotated, "Candidate movement - review", (10, annotated.shape[0]-14),
+                        cv2.FONT_HERSHEY_SIMPLEX, .55, (70, 215, 255), 2, cv2.LINE_AA)
+        ok, image = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+        if not ok:
+            raise RuntimeError("Cannot encode review frame")
+        await socket.send_json(dict(type="result", session_id=session_id,
+            frame_index=len(movement.times)-1, timestamp=format_elapsed_timestamp(seconds),
+            timestamp_seconds=seconds, summary=dict(person_detected=summary["person_detected"],
+            poses=summary["successful_poses"], detections=summary["detected_persons"],
+            candidate_count=count, slow_count=slow_count, paired_elbows=paired), landmarks=[]))
+        await socket.send_bytes(image.tobytes())
+    report = await asyncio.to_thread(movement.report)
+    from backend.app.storage.reviews import register_live
+    await asyncio.to_thread(register_live, report)
+    await socket.send_json(dict(type="movement", report=link_report(report, code)))
+    await socket.close(code=1000)
+    return len(movement.times)
+
+
 @router.websocket("/live/ws")
 async def live_monitoring(websocket: WebSocket):
     """Receive camera frames and return session-linked pose observations."""
 
+    if websocket.headers.get("origin") not in (None, *CORS_ORIGINS):
+        await websocket.close(code=1008)
+        return
+    try:
+        code = shared_code(websocket.query_params.get("shared_session_id"))
+    except ValueError:
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
 
     session = None
@@ -60,6 +135,7 @@ async def live_monitoring(websocket: WebSocket):
             create_session,
             source_type="live_camera",
             metadata={
+                "shared_session_id": code,
                 "source": "browser_camera",
                 "frames_processed": 0,
             },
@@ -74,6 +150,11 @@ async def live_monitoring(websocket: WebSocket):
             status="processing",
             started_at=session_started_at,
         )
+
+        if websocket.query_params.get("movement") == "1":
+            frame_index = await movement_stream(websocket, session["session_id"], code)
+            close_reason = "movement_review_finished"
+            return
 
         # Initialize the existing pose pipeline once per connection.
         try:

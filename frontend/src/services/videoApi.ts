@@ -33,6 +33,7 @@ export interface VideoJobResponse {
     landmarks: string
     frame_summary: string
     posture_timeline?: string
+    movement?: string
   } | null
 }
 
@@ -50,9 +51,10 @@ async function requestJson<T>(
   return response.json() as Promise<T>
 }
 
-export async function uploadVideo(file: File, multiPerson = false): Promise<VideoUploadResponse> {
+export async function uploadVideo(file: File, multiPerson = false, sharedCode = ''): Promise<VideoUploadResponse> {
   const formData = new FormData()
   formData.append('file', file)
+  if (sharedCode) formData.append('shared_session_id', sharedCode)
 
   return requestJson<VideoUploadResponse>(multiPerson ? '/api/v1/videos?multi_person=true' : '/api/v1/videos', {
     method: 'POST',
@@ -172,3 +174,41 @@ export async function getPostureTimeline(
     return interval
   })
 }
+
+export interface HistoryRun {
+  session_id: string
+  shared_session_id: string
+  original_filename: string | null
+  created_at: string
+  status: string
+  source_type: string
+  job_id: string | null
+  missing_files: boolean
+}
+
+export function getHistory() {
+  return requestJson<HistoryRun[]>('/api/v1/observation-history')
+}
+
+export interface ReviewNote {
+  decision: string
+  note: string
+  track_id?: number
+  start_time?: string
+  end_time?: string
+  body_region?: string
+}
+interface SavedReviews {
+  notes: Record<string, ReviewNote>
+  revision: number
+  saved_at: string | null
+}
+const sessionPath = (id: string) => '/api/v1/sessions/' + encodeURIComponent(id)
+export const loadReviews = (id: string) => requestJson<SavedReviews>(sessionPath(id) + '/reviews')
+export const saveReviews = (id: string, revision: number, notes: Record<string, ReviewNote>) =>
+  requestJson<SavedReviews>(sessionPath(id) + '/reviews', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision, notes }),
+  })
+export const deleteRun = (id: string, files: boolean) =>
+  requestJson(sessionPath(id) + '?scope=' + (files ? 'record-and-files' : 'record'), { method: 'DELETE' })

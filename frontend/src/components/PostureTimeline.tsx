@@ -13,7 +13,10 @@ import {
   type PostureInterval,
 } from '../services/videoApi'
 
+import MovementReview, { type Report } from './MovementReview'
+
 interface PostureTimelineProps {
+  movementUrl?: string
   tracked?: boolean
   timelineUrl: string
   onSeek: (seconds: number) => void
@@ -53,9 +56,24 @@ function formatPosture(status: string): string {
 
 function PostureTimeline({
   tracked = false,
+  movementUrl,
   timelineUrl,
   onSeek,
 }: PostureTimelineProps) {
+  const [report, setReport] = useState<Report | null>(null)
+  const [reportError, setReportError] = useState('')
+  useEffect(() => {
+    if (!movementUrl) return
+    const controller = new AbortController()
+    fetch(getResultUrl(movementUrl), { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Movement report unavailable')
+        return response.json() as Promise<Report>
+      })
+      .then(data => { if (!controller.signal.aborted) setReport(data) })
+      .catch(() => { if (!controller.signal.aborted) setReportError('Movement report unavailable. Check the local server.') })
+    return () => controller.abort()
+  }, [movementUrl])
   const [track, setTrack] = useState('')
   const [allIntervals, setIntervals] = useState<PostureInterval[]>([])
   const [loading, setLoading] = useState(true)
@@ -190,6 +208,8 @@ function PostureTimeline({
         </div>
       )}
 
+      {reportError && <p role="alert">{reportError}</p>}
+      {report && <MovementReview report={report} track={track} seek={onSeek} />}
       {!loading && !error && (!tracked || track !== '') && (
         <>
           <div className="video-metrics-grid">

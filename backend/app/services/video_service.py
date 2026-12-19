@@ -11,6 +11,7 @@ from src.analytics.video_pose_processor import process_video
 from src.analytics.video_encoder import encode_browser_video
 from src.analytics.posture_timeline import build_posture_timeline
 
+from backend.app.storage.history import complete_upload, restore_upload
 from backend.app.config import (
     PERSON_MODEL,
     POSE_MODEL,
@@ -59,7 +60,9 @@ def create_job(
 def get_job(job_id: str) -> dict | None:
     with JOBS_LOCK:
         job = JOBS.get(job_id)
-        return job.copy() if job else None
+        if job and job["status"] != "completed":
+            return job.copy()
+    return restore_upload(job_id)
 
 
 def update_job(job_id: str, **changes) -> None:
@@ -73,7 +76,7 @@ def process_video_job(
     job_id: str,
     session_id: str,
     input_path: str,
-    *, multi_person: bool = False,
+    *, multi_person: bool = False, shared_session_id: str | None = None,
 ) -> None:
     """Run ONNX video processing and synchronize session status."""
 
@@ -110,6 +113,8 @@ def process_video_job(
         if multi_person:
             from src.analytics.tracked_upload import process_tracked_video
             processor = process_tracked_video
+            if shared_session_id:
+                extra["shared_session_id"] = shared_session_id
             extra["timeline_csv"] = posture_timeline_csv
 
         result = processor(
@@ -158,12 +163,6 @@ def process_video_job(
         # Remove the intermediate file only after successful encoding.
         raw_video.unlink(missing_ok=True)
 
-        files = {
-            "annotated_video": str(output_video),
-            "landmarks": str(landmark_csv),
-            "frame_summary": str(frame_summary_csv),
-            "posture_timeline": str(posture_timeline_csv),
-        }
 
         metrics = {
             "processed_frames": result["processed_frames"],
@@ -178,18 +177,9 @@ def process_video_job(
         if multi_person:
             metrics["track_count"] = result["track_count"]
 
-        update_session(
-            session_id,
-            status="completed",
-            ended_at=current_time(),
-        )
-
-        update_job(
-            job_id,
-            status="completed",
-            metrics=metrics,
-            files=files,
-        )
+        complete_upload(session_id, job_id, metrics, multi_person)
+        with JOBS_LOCK:
+            JOBS.pop(job_id, None)
 
     except Exception as exc:
         error_message = f"{type(exc).__name__}: {exc}"
@@ -205,6 +195,7 @@ def process_video_job(
             status="failed",
             ended_at=current_time(),
             metadata={
+                "shared_session_id": shared_session_id,
                 "processing_error": error_message,
             },
         )

@@ -1,5 +1,9 @@
 """Per-upload multi-person video output. Times follow the encoded playback clock."""
 import csv
+import json
+
+from src.analytics.shared_session import link_report
+from src.analytics.session_movement import MovementSession, source_clock_ok
 import math
 import time
 from contextlib import ExitStack
@@ -65,7 +69,7 @@ class TrackTimeline:
 
 def process_tracked_video(*, input_video, person_model, pose_model, output_video,
                           landmark_csv, frame_summary_csv, session_id, inference_width,
-                          timeline_csv, max_frames=None):
+                          timeline_csv, max_frames=None, shared_session_id=None):
     import cv2
     from src.input import VideoReader
     from src.vision.multi_person_pipeline import MultiPersonPosePipeline
@@ -88,6 +92,7 @@ def process_tracked_video(*, input_video, person_model, pose_model, output_video
         reader = stack.enter_context(VideoReader(str(input_video)))
         fps = reader.get_metadata()["fps"]
         timeline = TrackTimeline(session_id, fps)
+        movements = MovementSession(session_id, fps)
         landmarks = table(landmark_csv, "session_id track_id track_confirmed frame_index timestamp "
                           "timestamp_seconds landmark_index landmark_name x y z visibility presence "
                           "inside_frame observable")
@@ -115,6 +120,7 @@ def process_tracked_video(*, input_video, person_model, pose_model, output_video
             elapsed = time.perf_counter() - before
             inference += elapsed
             assigned = timeline.advance(people)
+            movements.add(seconds, people)
             writer.write(annotated[:size[1], :size[0]])
             frames.writerow(dict(session_id=session_id, frame_index=i, timestamp_seconds=seconds,
                                   detected_persons=summary["detected_persons"],
@@ -136,6 +142,10 @@ def process_tracked_video(*, input_video, person_model, pose_model, output_video
         intervals = table(timeline_csv, "session_id track_id start_frame end_frame start_seconds "
                           "end_seconds duration_seconds hand_raise_status frame_count")
         intervals.writerows(timeline.intervals())
+    report = movements.report(source_clock_ok(input_video, fps, timeline.frames))
+    link_report(report, shared_session_id)
+    Path(timeline_csv).with_name("movement.json").write_text(
+        json.dumps(report, allow_nan=False), encoding="utf-8")
     duration = time.perf_counter() - started
     return dict(processed_frames=timeline.frames, landmark_records=count, elapsed_seconds=duration,
                 average_inference_seconds=inference/timeline.frames, processing_fps=timeline.frames/duration,

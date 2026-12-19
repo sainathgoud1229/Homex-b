@@ -1,3 +1,4 @@
+import { SharedSession, validCode } from './SharedSession'
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -12,47 +13,38 @@ import {
   WifiOff,
 } from 'lucide-react'
 
+import MovementReview, { type Report } from './MovementReview'
+import './VideoAnalysis.css'
 import './LiveMonitoring.css'
 
-const WS_URL = 'ws://localhost:8000/api/v1/live/ws'
+const WS_URL = 'ws://localhost:8000/api/v1/live/ws?movement=1'
 
 interface CameraDevice {
   deviceId: string
   label: string
 }
 
-interface Landmark {
-  index: number
-  name: string
-  x: number
-  y: number
-  z: number
-  visibility: number
-  presence: number
-  inside_frame: boolean
-  observable: boolean
-}
-
 interface PoseSummary {
   person_detected: boolean
-  pose_confidence: number | null
-  landmarks_detected: number
+  poses: number
+  detections: number
+  candidate_count: number
+  slow_count?: number
+  paired_elbows?: boolean
 }
 
 interface LiveResult {
-  type: 'result'
-  session_id: string
   frame_index: number
   timestamp: string
   timestamp_seconds: number
   summary: PoseSummary
-  landmarks: Landmark[]
 }
 
 type ConnectionStatus =
   | 'idle'
   | 'connecting'
   | 'connected'
+  | 'finishing'
   | 'stopped'
   | 'error'
 
@@ -66,6 +58,7 @@ function LiveMonitoring() {
 
   const [devices, setDevices] = useState<CameraDevice[]>([])
   const [selectedDevice, setSelectedDevice] = useState('')
+  const [sharedCode, setSharedCode] = useState('')
   const [consent, setConsent] = useState(false)
   const [status, setStatus] = useState<ConnectionStatus>('idle')
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -73,10 +66,44 @@ function LiveMonitoring() {
   const [timestamp, setTimestamp] = useState('--:--:--.---')
   const [frameIndex, setFrameIndex] = useState(0)
   const [summary, setSummary] = useState<PoseSummary | null>(null)
-  const [landmarks, setLandmarks] = useState<Landmark[]>([])
+  const [report, setReport] = useState<Report | null>(null)
+  const [track, setTrack] = useState('')
+  const [position, setPosition] = useState(0)
+  const evidence = useRef<{ time: number; url: string }[]>([])
+  const bytes = useRef(0)
+  const player = useRef<number | null>(null)
+  const [playing, setPlaying] = useState(false)
+
+  function pauseReview() {
+    if (player.current !== null) window.clearTimeout(player.current)
+    setPlaying(false)
+  }
+
+  function showFrame(index: number) {
+    const item = evidence.current[index]
+    if (!item) return
+    setPosition(index)
+    setPreviewUrl(item.url)
+    setTimestamp(item.time.toFixed(3) + ' s')
+    setFrameIndex(index)
+  }
+
+  function reviewFrom(index: number) {
+    pauseReview()
+    const frames = evidence.current
+    if (!frames.length) return
+    document.getElementById('live-evidence')?.scrollIntoView({ block: 'center' })
+    setPlaying(true)
+    const step = (i: number) => {
+      showFrame(i)
+      if (!frames[i+1]) { setPlaying(false); return }
+      player.current = window.setTimeout(() => step(i+1), 1000*(frames[i+1].time-frames[i].time))
+    }
+    step(index)
+  }
   const [error, setError] = useState<string | null>(null)
 
-  const isActive = status === 'connecting' || status === 'connected'
+  const isActive = status === 'connecting' || status === 'connected' || status === 'finishing'
 
   const loadCameras = async () => {
     try {
@@ -113,6 +140,8 @@ function LiveMonitoring() {
         loadCameras,
       )
 
+      if (player.current !== null) window.clearTimeout(player.current)
+      evidence.current.forEach(item => URL.revokeObjectURL(item.url))
       stoppedRef.current = true
       socketRef.current?.close()
       streamRef.current?.getTracks().forEach((track) => track.stop())
@@ -127,10 +156,13 @@ function LiveMonitoring() {
     stoppedRef.current = true
 
     const socket = socketRef.current
-    socketRef.current = null
-
-    if (socket && socket.readyState < WebSocket.CLOSING) {
-      socket.close(1000, 'Monitoring stopped by user')
+    if (socket?.readyState === WebSocket.OPEN && status === 'connected') {
+      setStatus('finishing')
+      socket.send(new ArrayBuffer(0))
+    } else {
+      socketRef.current = null
+      socket?.close()
+      setStatus('stopped')
     }
 
     streamRef.current?.getTracks().forEach((track) => track.stop())
@@ -140,7 +172,6 @@ function LiveMonitoring() {
       videoRef.current.srcObject = null
     }
 
-    setStatus('stopped')
     setError(null)
   }
 
@@ -155,10 +186,17 @@ function LiveMonitoring() {
     setError(null)
     setSessionId(null)
     setPreviewUrl(null)
+    previewUrlRef.current = null
     setTimestamp('--:--:--.---')
     setFrameIndex(0)
     setSummary(null)
-    setLandmarks([])
+    pauseReview()
+    evidence.current.forEach(item => URL.revokeObjectURL(item.url))
+    evidence.current = []
+    bytes.current = 0
+    setReport(null)
+    setTrack('')
+    setPosition(0)
     setStatus('connecting')
     stoppedRef.current = false
 
@@ -201,11 +239,14 @@ function LiveMonitoring() {
       video.srcObject = stream
       await video.play()
 
-      const socket = new WebSocket(WS_URL)
+      const socket = new WebSocket(WS_URL + (sharedCode ? '&shared_session_id=' + encodeURIComponent(sharedCode) : ''))
       socket.binaryType = 'blob'
       socketRef.current = socket
 
       let waitingForImage = false
+      let frameTime = 0
+      let receivedReport = false
+      let lastPresented = -1
 
       const sendNextFrame = () => {
         if (
@@ -228,6 +269,12 @@ function LiveMonitoring() {
           return
         }
 
+        const presented = currentVideo.getVideoPlaybackQuality?.().totalVideoFrames ?? 0
+        if (presented > 0 && presented === lastPresented) {
+          window.setTimeout(sendNextFrame, 15)
+          return
+        }
+        lastPresented = presented
         const context = canvas.getContext('2d')
 
         if (!context) {
@@ -274,6 +321,16 @@ function LiveMonitoring() {
         )
       }
 
+      const limit = window.setTimeout(() => {
+        if (socketRef.current === socket && !stoppedRef.current) {
+          stoppedRef.current = true
+          stream.getTracks().forEach(item => item.stop())
+          if (socket.readyState === WebSocket.OPEN) {
+            setStatus('finishing')
+            socket.send(new ArrayBuffer(0))
+          } else socket.close()
+        }
+      }, 90000)
       socket.onopen = () => {
         if (!stoppedRef.current) {
           setStatus('connecting')
@@ -281,7 +338,7 @@ function LiveMonitoring() {
       }
 
       socket.onmessage = (event: MessageEvent) => {
-        if (stoppedRef.current) return
+        if (socketRef.current !== socket) return
 
         if (typeof event.data === 'string') {
           let message: Record<string, unknown>
@@ -293,7 +350,15 @@ function LiveMonitoring() {
             return
           }
 
+          if (message.type === 'movement') {
+            receivedReport = true
+            setReport(message.report as Report)
+            setPosition(Math.max(0, evidence.current.length - 1))
+            return
+          }
+
           if (message.type === 'connected') {
+            if (stoppedRef.current) return
             setSessionId(String(message.session_id))
             setStatus('connected')
             sendNextFrame()
@@ -306,7 +371,7 @@ function LiveMonitoring() {
             setTimestamp(result.timestamp)
             setFrameIndex(result.frame_index)
             setSummary(result.summary)
-            setLandmarks(result.landmarks || [])
+            frameTime = result.timestamp_seconds
             return
           }
 
@@ -325,17 +390,19 @@ function LiveMonitoring() {
         if (event.data instanceof Blob) {
           const newUrl = URL.createObjectURL(event.data)
 
-          if (previewUrlRef.current) {
-            URL.revokeObjectURL(previewUrlRef.current)
-          }
-
+          evidence.current.push({ time: frameTime, url: newUrl })
+          bytes.current += event.data.size
           previewUrlRef.current = newUrl
           setPreviewUrl(newUrl)
-
           waitingForImage = false
-
-          // Small delay limits processing load on the local laptop.
-          window.setTimeout(sendNextFrame, 150)
+          if (!stoppedRef.current && (bytes.current >= 64*1024*1024 || frameTime >= 89.5)) {
+            stoppedRef.current = true
+            stream.getTracks().forEach(item => item.stop())
+            setStatus('finishing')
+            socket.send(new ArrayBuffer(0))
+          } else if (!stoppedRef.current) {
+            window.setTimeout(sendNextFrame, 12)
+          }
         }
       }
 
@@ -347,8 +414,12 @@ function LiveMonitoring() {
       }
 
       socket.onclose = () => {
-        if (!stoppedRef.current) {
+        window.clearTimeout(limit)
+        if (socketRef.current === socket) {
+          socketRef.current = null
+          if (!receivedReport) setError('Live session ended without a report. Check the backend terminal.')
           setStatus('stopped')
+          stoppedRef.current = true
           streamRef.current?.getTracks().forEach((track) => track.stop())
           streamRef.current = null
 
@@ -374,14 +445,11 @@ function LiveMonitoring() {
     }
   }
 
-  const observableCount = landmarks.filter(
-    (landmark) => landmark.observable,
-  ).length
-
   const getStatusLabel = () => {
     if (status === 'connected') return 'Live processing'
     if (status === 'connecting') return 'Connecting'
     if (status === 'error') return 'Connection error'
+    if (status === 'finishing') return 'Preparing review'
     if (status === 'stopped') return 'Stopped'
     return 'Ready'
   }
@@ -420,7 +488,8 @@ function LiveMonitoring() {
           <p>
             Confirm that the required parent/guardian or authorized
             participant consent has been obtained before camera capture.
-            Frames are processed by the local backend.
+            Annotated frames stay in this tab for review for up to 90 seconds of capture or 64 MB.
+            Replay clears when you leave. Event IDs, times and body regions are stored locally. Save notes before leaving.
           </p>
 
           <label className="live-consent-checkbox">
@@ -451,6 +520,7 @@ function LiveMonitoring() {
           </span>
         </div>
 
+        <SharedSession value={sharedCode} change={setSharedCode} disabled={isActive} />
         <div className="live-control-row">
           <label className="live-camera-select">
             <span>Camera device</span>
@@ -475,7 +545,7 @@ function LiveMonitoring() {
             <button
               className="live-start-button"
               onClick={startMonitoring}
-              disabled={!consent || isActive || devices.length === 0}
+              disabled={!validCode(sharedCode) || !consent || isActive || devices.length === 0}
             >
               <Camera size={16} />
               Start monitoring
@@ -484,7 +554,7 @@ function LiveMonitoring() {
             <button
               className="live-stop-button"
               onClick={stopMonitoring}
-              disabled={!isActive}
+              disabled={!isActive || status === 'finishing'}
             >
               <CircleStop size={16} />
               Stop
@@ -543,7 +613,14 @@ function LiveMonitoring() {
             )}
           </div>
 
-          <div className="live-preview-footer">
+          <div id="live-evidence" className="live-preview-footer">
+            {report && !isActive && report.frames > 0 && <>
+              <button type="button" className="video-secondary-button" onClick={() => playing ? pauseReview() : reviewFrom(position >= report.frames-1 ? 0 : position)}>
+                {playing ? 'Pause' : 'Replay'}
+              </button>
+              <input type="range" aria-label="Review frame" min={0} max={report.frames-1} value={position}
+                onChange={e => { pauseReview(); showFrame(Number(e.target.value)) }} />
+            </>}
             <span>Frame index: {frameIndex}</span>
             <span>Resolution: backend resized to maximum 960 px width</span>
           </div>
@@ -575,33 +652,20 @@ function LiveMonitoring() {
           </div>
 
           <div className="live-metric-card">
-            <span>Pose confidence</span>
-            <strong>
-              {summary?.pose_confidence != null
-                ? `${(summary.pose_confidence * 100).toFixed(1)}%`
-                : 'Unavailable'}
-            </strong>
-            <small>Model output for the current frame</small>
+            <span>Poses / detections in last captured frame</span>
+            <strong>{summary ? summary.poses + ' / ' + summary.detections : '—'}</strong>
           </div>
-
-          <div className="live-metric-card">
-            <span>Observable body landmarks</span>
-            <strong>
-              {summary ? `${observableCount} / 22` : '—'}
-            </strong>
-            <small>
-              {summary
-                ? `${summary.landmarks_detected} body landmarks detected`
-                : 'Waiting for pose observations'}
-            </small>
-          </div>
-
-          <div className="live-repetition-notice">
-            <strong>Repeated movement analysis</strong>
-            <span>
-              Temporal repetition detection is not yet connected to this
-              live workspace. No repetition events are being claimed.
-            </span>
+          <div className="live-repetition-notice" role="status">
+            <strong>Repeated movement candidates</strong>
+            <span>{report ? report.tracks.reduce((n, t) => n+t.events.length, 0) + ' candidates across all tracks'
+              : summary ? summary.candidate_count + ' provisional · updated every 3 seconds' : 'Awaiting camera observations'}</span>
+            <span>Experimental slow elbow reviews · {report
+              ? report.tracks.reduce((n, t) => n + (t.slow_elbow_reviews?.length ?? 0), 0)
+              : summary?.slow_count ?? '—'}</span>
+            {isActive && <span>{summary?.paired_elbows
+              ? 'Both elbows tracked in this frame.'
+              : 'Step back so both shoulders and elbows stay in view.'}</span>}
+            <span>Counts are provisional until Stop. Review each track before exporting.</span>
           </div>
 
           <div className="live-observation-note">
@@ -612,6 +676,20 @@ function LiveMonitoring() {
           </div>
         </section>
       </div>
+
+      {report && !isActive && <section className="video-output-panel">
+        <div className="posture-timeline-toolbar">
+          <label htmlFor="live-review-track">Review track</label>
+          <select id="live-review-track" value={track} onChange={e => setTrack(e.target.value)}>
+            <option value="">Select a track</option>
+            {report.tracks.map(row => <option key={row.track_id} value={row.track_id}>ID {String(row.track_id).padStart(3, '0')} · {row.events.length} standard · {row.slow_elbow_reviews?.length ?? 0} slow</option>)}
+          </select>
+        </div>
+        <MovementReview key={report.session_id} report={report} track={track} seek={seconds => {
+          const i = evidence.current.findIndex(frame => frame.time >= seconds)
+          reviewFrom(Math.max(0, i < 0 ? evidence.current.length-1 : i-1))
+        }} />
+      </section>}
 
       <video
         ref={videoRef}

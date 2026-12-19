@@ -7,9 +7,11 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     File,
+    Form,
     HTTPException,
     UploadFile,
 )
+from src.analytics.shared_session import shared_code
 from fastapi.responses import FileResponse
 
 from backend.app.config import (
@@ -27,6 +29,7 @@ from backend.app.services.video_service import (
     get_job,
     process_video_job,
 )
+from backend.app.storage.history import history
 from backend.app.storage.session_repository import (
     create_session,
     delete_session,
@@ -34,6 +37,11 @@ from backend.app.storage.session_repository import (
 
 
 router = APIRouter(tags=["Video Analysis"])
+
+
+@router.get("/observation-history")
+def observation_history():
+    return history()
 
 
 def serialize_job(job: dict) -> VideoJobResponse:
@@ -52,6 +60,9 @@ def serialize_job(job: dict) -> VideoJobResponse:
         result_urls["posture_timeline"] = (
             f"/api/v1/videos/{job_id}/files/posture_timeline"
         )
+
+    if result_urls is not None and "movement" in (job.get("files") or {}):
+        result_urls["movement"] = f"/api/v1/videos/{job_id}/files/movement"
 
     return VideoJobResponse(
         job_id=job_id,
@@ -75,8 +86,14 @@ async def upload_video(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     multi_person: bool = False,
+    shared_session_id: str | None = Form(None),
 ):
     """Validate and save a video, then create its observation session."""
+
+    try:
+        code = shared_code(shared_session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     original_filename = Path(file.filename or "").name
     extension = Path(original_filename).suffix.lower()
@@ -132,6 +149,7 @@ async def upload_video(
             source_type="uploaded_video",
             original_filename=original_filename,
             metadata={
+                "shared_session_id": code,
                 "job_id": job_id,
                 "file_extension": extension,
                 "file_size_bytes": total_bytes,
@@ -164,6 +182,7 @@ async def upload_video(
         job_id,
         session_id,
         str(input_path),
+        **({"shared_session_id": code} if code else {}),
         **({"multi_person": True} if multi_person else {}),
     )
 
@@ -209,6 +228,7 @@ def download_video_result(job_id: str, file_type: str):
         )
 
     allowed_files = {
+        "movement": ("movement", "application/json"),
         "annotated_video": ("annotated_video", "video/mp4"),
         "landmarks": ("landmarks", "text/csv"),
         "frame_summary": ("frame_summary", "text/csv"),

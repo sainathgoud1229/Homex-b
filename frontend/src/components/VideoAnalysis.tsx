@@ -1,3 +1,5 @@
+import SessionHistory from './SessionHistory'
+import { SharedSession, validCode } from './SharedSession'
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -52,7 +54,9 @@ function VideoAnalysis() {
     })
   }
 
-  const [multiPerson, setMultiPerson] = useState(false)
+  const [sharedCode, setSharedCode] = useState('')
+  const [consent, setConsent] = useState(false)
+  const [multiPerson, setMultiPerson] = useState(true)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
   const [job, setJob] = useState<VideoJobResponse | null>(null)
@@ -111,6 +115,7 @@ function VideoAnalysis() {
       return
     }
 
+    setConsent(false)
     setSelectedFile(file)
     setError(null)
     setJob(null)
@@ -118,7 +123,7 @@ function VideoAnalysis() {
   }
 
   const handleUpload = async () => {
-    if (!selectedFile || uploading) return
+    if (!selectedFile || uploading || !consent) return
 
     setUploading(true)
     setError(null)
@@ -126,7 +131,7 @@ function VideoAnalysis() {
     setJobId(null)
 
     try {
-      const response = await uploadVideo(selectedFile, multiPerson)
+      const response = await uploadVideo(selectedFile, multiPerson, sharedCode)
       setJobId(response.job_id)
 
       // Fetch the initial job state immediately.
@@ -145,6 +150,7 @@ function VideoAnalysis() {
 
   const handleReset = () => {
     setSelectedFile(null)
+    setConsent(false)
     setJobId(null)
     setJob(null)
     setError(null)
@@ -173,6 +179,14 @@ function VideoAnalysis() {
           FastAPI · localhost:8000
         </div>
       </div>
+
+      <SessionHistory removed={id => { if (job?.session_id === id) handleReset() }} key={job?.status ?? 'idle'} busy={uploading || isProcessing} open={saved => {
+        if (job && !window.confirm('Switch recordings? Export unsaved reviewer notes first.')) return
+        handleReset()
+        setSharedCode('')
+        setJobId(saved.job_id)
+        setJob(saved)
+      }} />
 
       <section className="video-upload-panel">
         <div className="video-panel-heading">
@@ -214,6 +228,7 @@ function VideoAnalysis() {
           </span>
         </label>
 
+        <SharedSession value={sharedCode} change={setSharedCode} disabled={uploading || isProcessing} />
         <div className="posture-timeline-toolbar">
           <label htmlFor="tracking-mode">Analysis mode</label>
           <select
@@ -227,17 +242,23 @@ function VideoAnalysis() {
               setError(null)
             }}
           >
-            <option value="single">Highest scoring detection per frame</option>
-            <option value="multi">Multi-person tracking</option>
+            <option value="single">Single detection · posture only</option>
+            <option value="multi">Multi-person tracking + movement review</option>
           </select>
           {multiPerson && <span>Up to 10 detections per frame · IDs can change</span>}
         </div>
 
+        <label className="video-upload-note">
+          <input type="checkbox" checked={consent} disabled={!selectedFile || uploading || isProcessing}
+            onChange={event => setConsent(event.target.checked)} />
+          I have permission to process this recording locally, including guardian consent where required.
+          The laptop retains uploads and results until removed.
+        </label>
         <div className="video-upload-actions">
           <button
             className="video-primary-button"
             onClick={handleUpload}
-            disabled={!selectedFile || uploading || isProcessing}
+            disabled={!validCode(sharedCode) || !selectedFile || !consent || uploading || isProcessing}
           >
             {uploading ? (
               <>
@@ -406,6 +427,7 @@ function VideoAnalysis() {
                   {results.posture_timeline && (
                     <PostureTimeline
                       key={job.job_id}
+                      movementUrl={results.movement}
                       tracked={job.metrics.track_count !== undefined}
                       timelineUrl={results.posture_timeline}
                       onSeek={seekToTimestamp}
