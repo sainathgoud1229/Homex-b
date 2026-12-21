@@ -2,6 +2,7 @@
 import csv
 import json
 
+from src.analytics.frame_quality import scene_flag
 from src.analytics.shared_session import link_report
 from src.analytics.session_movement import MovementSession, source_clock_ok
 import math
@@ -116,11 +117,12 @@ def process_tracked_video(*, input_video, person_model, pose_model, output_video
             if size != output_size:
                 raise ValueError("Video dimensions changed during processing")
             before = time.perf_counter()
+            scene = scene_flag(image)
             annotated, people, summary = pipeline.process_frame(image)
             elapsed = time.perf_counter() - before
             inference += elapsed
             assigned = timeline.advance(people)
-            movements.add(seconds, people)
+            movements.add(seconds, people, scene=scene, detections=summary["detected_persons"])
             writer.write(annotated[:size[1], :size[0]])
             frames.writerow(dict(session_id=session_id, frame_index=i, timestamp_seconds=seconds,
                                   detected_persons=summary["detected_persons"],

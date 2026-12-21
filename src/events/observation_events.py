@@ -1,4 +1,4 @@
-"""Unified, reviewable observation events for SCARB AI."""
+"""Unified, reviewable observation events for SAACHIVYA MEDICAL."""
 
 import math
 from uuid import uuid5, NAMESPACE_URL

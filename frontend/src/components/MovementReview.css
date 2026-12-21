@@ -8,3 +8,7 @@
 .scarb-review article {border-top:1px solid #354357; padding:14px 0}
 .scarb-review input {background:#111827; color:#e2e8f0; border:1px solid #334155; padding:9px; border-radius:8px; max-width:100%}
 @media(max-width:620px){.scarb-band {grid-template-columns:1fr auto}.scarb-strip {grid-row:2; grid-column:1/-1}}
+.timeline-controls select {min-width:0; max-width:100%; flex:1 1 280px}
+.scarb-strip .timeline-span {background:#269890}
+.scarb-strip .timeline-cursor {position:absolute;top:0;height:100%;width:2px;background:white;pointer-events:none}
+.scarb-strip .timeline-slow {background:#c6a3ff}

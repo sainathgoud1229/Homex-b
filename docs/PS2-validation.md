@@ -1,4 +1,4 @@
-# SCARB AI · PS2 local prototype
+# SAACHIVYA MEDICAL · PS2 local prototype
 
 Use Video Analysis and Live Monitoring in the existing React app. The tracked upload mode is the default. Single detection remains posture only. Each upload or live session gets a separate session ID. The optional shared session ID groups related observations. Use only a non-identifying code. Live WebSocket URLs can appear in logs.
 

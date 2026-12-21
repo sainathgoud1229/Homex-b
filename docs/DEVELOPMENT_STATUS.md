@@ -1,8 +1,8 @@
-# SCARB AI - Development Checkpoint
+# SAACHIVYA MEDICAL - Development Checkpoint
 
 ## Project Objective
 
-SCARB AI is a local, offline computer vision observation
+SAACHIVYA MEDICAL is a local, offline computer vision observation
 application for recording and reviewing body movement and
 candidate repetitive movement events.
 
@@ -170,7 +170,7 @@ measurements or evidence of real-world detection accuracy.
 9. Therapist correction, dismissal and annotation.
 10. Multi-person FastAPI integration.
 11. Live laptop-camera integration.
-12. Complete SCARB AI frontend functionality.
+12. Complete SAACHIVYA MEDICAL frontend functionality.
 13. Approved dark user interface implementation.
 14. Consent, access, retention and deletion controls.
 15. Automated regression testing.

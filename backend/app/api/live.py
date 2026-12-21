@@ -6,6 +6,7 @@ import time
 
 import cv2
 import numpy as np
+from src.analytics.frame_quality import scene_flag
 from src.analytics.shared_session import shared_code, link_report
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -75,8 +76,9 @@ async def movement_stream(socket, session_id, code=None):
         height, width = frame.shape[:2]
         if width > MAX_FRAME_WIDTH:
             frame = cv2.resize(frame, (MAX_FRAME_WIDTH, round(height*MAX_FRAME_WIDTH/width)))
+        scene = scene_flag(frame)
         annotated, people, summary = await asyncio.to_thread(pipeline.process_frame, frame)
-        movement.add(seconds, people)
+        movement.add(seconds, people, scene=scene, detections=summary["detected_persons"])
         paired = any(
             samples.get("left_elbow") and samples.get("right_elbow")
             and samples["left_elbow"][-1][0] == samples["right_elbow"][-1][0] == len(movement.times)-1

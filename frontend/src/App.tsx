@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import useOverview from './components/useOverview'
+import './components/Overview.css'
+import { useEffect, useState } from 'react'
 import {
   Activity,
   AlertCircle,
@@ -8,15 +10,13 @@ import {
   BrainCircuit,
   Camera,
   CheckCircle2,
-  ChevronDown,
   CircleHelp,
-  Clock3,
+  RefreshCw,
   FileBarChart,
   FileText,
   LayoutDashboard,
   Menu,
   MonitorPlay,
-  MoreHorizontal,
   Plus,
   Search,
   Settings,
@@ -29,6 +29,7 @@ import {
 import './App.css'
 import VideoAnalysis from './components/VideoAnalysis'
 import LiveMonitoring from './components/LiveMonitoring'
+import MovementTimeline from './components/MovementTimeline'
 
 type Page =
   | 'Overview'
@@ -88,7 +89,7 @@ function SidebarLink({
     >
       <Icon size={18} strokeWidth={1.8} />
       <span>{item.label}</span>
-      {item.label === 'Event Review' && <span className="nav-dot" />}
+
     </button>
   )
 }
@@ -132,7 +133,7 @@ function Sidebar({
             <span>Medical Workspace</span>
             <small>Local environment</small>
           </div>
-          <ChevronDown size={15} className="muted-icon" />
+
         </div>
 
         <div className="nav-section">
@@ -176,7 +177,7 @@ function Sidebar({
             <strong>Workspace User</strong>
             <span>Administrator</span>
           </div>
-          <MoreHorizontal size={19} className="muted-icon" />
+
         </div>
       </aside>
     </>
@@ -186,9 +187,11 @@ function Sidebar({
 function Topbar({
   activePage,
   onMenuClick,
+  onNavigate,
 }: {
   activePage: Page
   onMenuClick: () => void
+  onNavigate: (page: Page) => void
 }) {
   return (
     <header className="topbar">
@@ -208,15 +211,14 @@ function Topbar({
           <span className="status-dot" />
           Local environment
         </div>
-        <button className="icon-button search-button" aria-label="Search">
+        <button className="icon-button search-button" aria-label="Search sessions" title="Search sessions" onClick={() => onNavigate('Session Reports')}>
           <Search size={18} />
         </button>
-        <button className="icon-button notification-button" aria-label="Notifications">
+        <button className="icon-button notification-button" aria-label="Review events" title="Review events" onClick={() => onNavigate('Event Review')}>
           <Bell size={18} />
-          <span />
         </button>
         <div className="topbar-divider" />
-        <button className="help-button" type="button">
+        <button className="help-button" type="button" onClick={() => window.alert(pageDescriptions[activePage] + '\n\nSelect a saved recording with replay to inspect a track. Save decisions before leaving. Missing observations cannot establish inactivity.')}>
           <CircleHelp size={17} />
           <span>Help</span>
         </button>
@@ -273,7 +275,12 @@ function MetricCard({
   )
 }
 
-function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
+function Overview({ onNavigate, refresh, hideNames }: {
+  onNavigate: (page: Page, session?: string) => void
+  refresh: boolean
+  hideNames: boolean
+}) {
+  const {finished,replays,recent,status,ready,review,camera,reload} = useOverview(refresh)
   return (
     <>
       <SectionTitle
@@ -290,7 +297,7 @@ function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
 
       <div className="welcome-banner">
         <div className="welcome-content">
-          <div className="welcome-label"><span className="welcome-pulse" /> WORKSPACE READY</div>
+          <div className="welcome-label"><span className="welcome-pulse" /> LOCAL WORKSPACE</div>
           <h2>Movement insights, made clearer.</h2>
           <p>
             Analyse recorded videos, monitor live camera sessions, and review
@@ -315,10 +322,10 @@ function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
       </div>
 
       <div className="metrics-grid">
-        <MetricCard label="Total sessions" value="—" detail="No sessions loaded yet" icon={MonitorPlay} tone="blue" />
-        <MetricCard label="Video analyses" value="—" detail="Awaiting backend connection" icon={Video} tone="purple" />
-        <MetricCard label="Review candidates" value="—" detail="Human review workflow" icon={Users} tone="amber" />
-        <MetricCard label="System status" value="Ready" detail="Frontend running locally" icon={CheckCircle2} tone="green" />
+        <MetricCard label="Finished sessions" value={ready ? String(finished.length) : '—'} detail="Latest 100 history entries" icon={MonitorPlay} tone="blue" />
+        <MetricCard label="Video replays" value={ready ? String(replays.length) : '—'} detail="Recordings with saved files" icon={Video} tone="purple" />
+        <MetricCard label="Pending reviews" value={review} detail={review === '—' ? 'No verified count' : 'Both types · latest ' + Math.min(5,replays.length) + ' replays'} icon={Users} tone="amber" />
+        <MetricCard label="History API" value={status} detail="Local session history" icon={CheckCircle2} tone={ready ? 'green' : 'amber'} />
       </div>
 
       <div className="content-grid">
@@ -332,14 +339,19 @@ function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
               View reports <ArrowRight size={14} />
             </button>
           </div>
-          <div className="empty-state">
+          {recent.length ? <div className="scarb-recent">
+            {recent.map(row => <button key={row.session_id} onClick={() => onNavigate('Session Reports',row.session_id)}>
+              {row.job_id ? <Video size={17}/> : <FileText size={17}/>}
+              <span>{hideNames ? row.session_id : row.original_filename || 'Live camera'}
+                <small>{new Date(row.created_at).toLocaleString()} · {row.job_id ? 'Replay' : 'No replay'}{hideNames ? '' : ' · ' + row.session_id}</small>
+              </span><ArrowRight size={15}/>
+            </button>)}
+          </div> : <div className="empty-state" role="status">
             <div className="empty-icon"><FileText size={22} /></div>
-            <strong>No sessions available</strong>
-            <p>Processed sessions will appear here once the backend is connected.</p>
-            <button className="secondary-button" onClick={() => onNavigate('Video Analysis')}>
-              Start with a video <ArrowRight size={14} />
-            </button>
-          </div>
+            <strong>{ready ? 'No finished sessions' : status === 'Checking' ? 'Loading session history…' : 'Session history unavailable'}</strong>
+            {ready ? <button className="secondary-button" onClick={() => onNavigate('Video Analysis')}>Start with a video</button>
+              : <button className="secondary-button" onClick={reload}>Retry</button>}
+          </div>}
         </section>
 
         <section className="panel status-panel">
@@ -348,7 +360,7 @@ function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
               <h3>System overview</h3>
               <p>Application components</p>
             </div>
-            <button className="icon-button subtle-button" aria-label="More system options"><MoreHorizontal size={19} /></button>
+            <button className="icon-button subtle-button" aria-label="Refresh dashboard" title="Refresh dashboard" onClick={reload}><RefreshCw size={17} /></button>
           </div>
           <div className="system-list">
             <div className="system-row">
@@ -358,23 +370,23 @@ function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
             </div>
             <div className="system-row">
               <div className="system-row-icon purple"><BrainCircuit size={17} /></div>
-              <div className="system-row-copy"><strong>AI processing API</strong><span>FastAPI connection</span></div>
-              <span className="system-state state-pending"><span /> Not connected</span>
+              <div className="system-row-copy"><strong>Session history API</strong><span>FastAPI connection</span></div>
+              <span className={'system-state ' + (ready ? 'state-ready' : 'state-pending')}><span /> {status}</span>
             </div>
             <div className="system-row">
               <div className="system-row-icon green"><Activity size={17} /></div>
-              <div className="system-row-copy"><strong>Pose pipeline</strong><span>MediaPipe ONNX</span></div>
-              <span className="system-state state-pending"><span /> Not connected</span>
+              <div className="system-row-copy"><strong>Video replays</strong><span>Saved recordings</span></div>
+              <span className="system-state state-neutral"><span /> {ready ? replays.length + ' available' : 'Unknown'}</span>
             </div>
             <div className="system-row">
               <div className="system-row-icon amber"><Camera size={17} /></div>
               <div className="system-row-copy"><strong>Camera access</strong><span>Browser permission</span></div>
-              <span className="system-state state-neutral"><span /> Not started</span>
+              <span className="system-state state-neutral"><span /> {camera}</span>
             </div>
           </div>
           <div className="system-note">
             <AlertCircle size={15} />
-            Backend and camera checks will become active during integration.
+            History connectivity does not verify model readiness. Camera access is checked without starting capture.
           </div>
         </section>
       </div>
@@ -416,138 +428,77 @@ function Overview({ onNavigate }: { onNavigate: (page: Page) => void }) {
   )
 }
 
-function FeaturePlaceholder({
-  page,
-  onNavigate,
-}: {
-  page: Page
-  onNavigate: (page: Page) => void
-}) {
-  const configs: Record<Exclude<Page, 'Overview'>, {
-    icon: LucideIcon
-    title: string
-    subtitle: string
-    steps: string[]
-  }> = {
-    'Video Analysis': {
-      icon: Video,
-      title: 'Recorded video analysis',
-      subtitle: 'Upload a recording and process it through the MediaPipe pose pipeline.',
-      steps: ['Select a video file', 'Create an analysis session', 'Process frames and landmarks', 'Review timestamped observations'],
-    },
-    'Live Monitoring': {
-      icon: Camera,
-      title: 'Live camera monitoring',
-      subtitle: 'Use your browser camera for a live movement observation session.',
-      steps: ['Request camera permission', 'Start a monitoring session', 'Stream frames to the processing API', 'Stop and review the session'],
-    },
-    'Movement Timeline': {
-      icon: Activity,
-      title: 'Movement timeline',
-      subtitle: 'Explore movement observations using synchronized session timestamps.',
-      steps: ['Select a processed session', 'Load timestamped observations', 'Inspect movement intervals', 'Open related review candidates'],
-    },
-    'Event Review': {
-      icon: ShieldCheck,
-      title: 'Event review centre',
-      subtitle: 'Review machine-generated candidates and record independent human decisions.',
-      steps: ['Load pending candidates', 'Inspect evidence and video clips', 'Accept, correct, or dismiss a candidate', 'Save reviewer notes'],
-    },
-    Observability: {
-      icon: BrainCircuit,
-      title: 'Observability analytics',
-      subtitle: 'Understand when the pose pipeline can and cannot observe body landmarks.',
-      steps: ['Frame analysability', 'Landmark visibility by body region', 'Tracking quality warnings', 'Unavailable and occluded intervals'],
-    },
-    'Session Reports': {
-      icon: FileBarChart,
-      title: 'Session reports',
-      subtitle: 'Access processing summaries, observability metrics, and review outcomes.',
-      steps: ['Session processing summary', 'Frame and landmark statistics', 'Event review status', 'Exportable session reports'],
-    },
-    Settings: {
-      icon: Settings,
-      title: 'Workspace settings',
-      subtitle: 'Application configuration and privacy controls.',
-      steps: ['Local processing configuration', 'Camera permissions', 'Data retention preferences', 'Session deletion controls'],
-    },
-  }
-
-  if (page === 'Overview') return null
-
-  const config = configs[page]
-  const Icon = config.icon
-
-  return (
-    <>
-      <SectionTitle
-        eyebrow="WORKSPACE"
-        title={config.title}
-        description={pageDescriptions[page]}
-      />
-      <section className="feature-intro panel">
-        <div className="feature-icon"><Icon size={27} /></div>
-        <div>
-          <div className="eyebrow">MODULE INITIALIZED</div>
-          <h2>{config.title}</h2>
-          <p>{config.subtitle}</p>
-        </div>
-      </section>
-
-      <section className="panel workflow-panel">
-        <div className="panel-heading">
-          <div><h3>Planned workflow</h3><p>These steps will be enabled as the backend is integrated.</p></div>
-          <span className="coming-soon">Integration pending</span>
-        </div>
-        <div className="workflow-list">
-          {config.steps.map((step, index) => (
-            <div className="workflow-step" key={step}>
-              <div className="workflow-number">{String(index + 1).padStart(2, '0')}</div>
-              <span>{step}</span>
-              <Clock3 size={16} className="muted-icon" />
-            </div>
-          ))}
-        </div>
-        <div className="integration-notice">
-          <AlertCircle size={17} />
-          <div>
-            <strong>This module is not connected to the AI backend yet.</strong>
-            <p>No analysis is being performed and no results are being simulated.</p>
-          </div>
-        </div>
-        <button className="secondary-button back-button" onClick={() => onNavigate('Overview')}>
-          Return to overview <ArrowRight size={14} />
-        </button>
-      </section>
-    </>
-  )
+function preference(key:string) {
+  try { return localStorage.getItem('scarb.'+key) === 'true' } catch { return false }
 }
 
 function App() {
   const [activePage, setActivePage] = useState<Page>('Overview')
   const [mobileOpen, setMobileOpen] = useState(false)
 
+  const [session,setSession] = useState('')
+  const [refresh,setRefresh] = useState(() => preference('refresh'))
+  const [hideNames,setHideNames] = useState(() => preference('hideNames'))
+  const [notice,setNotice] = useState('')
+  useEffect(() => { document.title = 'SAACHIVYA MEDICAL · ' + activePage },[activePage])
+  function savePreference(key:string,value:boolean) {
+    try {
+      localStorage.setItem('scarb.'+key,String(value))
+      setNotice('Saved in this browser.')
+    } catch { setNotice('Browser storage unavailable. Changes apply until reload.') }
+  }
+
+  const [reviewDirty, setReviewDirty] = useState(false)
+  function navigate(page: Page, sid = '') {
+    if (activePage === page) return
+    if (reviewDirty && !window.confirm('Leave Event Review and discard unsaved changes?')) return
+    setReviewDirty(false)
+    setSession(sid)
+    setActivePage(page)
+  }
+
   return (
     <div className="app-shell">
       <Sidebar
         activePage={activePage}
-        onNavigate={setActivePage}
+        onNavigate={navigate}
         mobileOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
       />
 
       <main className="main-area">
-        <Topbar activePage={activePage} onMenuClick={() => setMobileOpen(true)} />
+        <Topbar onNavigate={navigate} activePage={activePage} onMenuClick={() => setMobileOpen(true)} />
 
         <div className="page-content">
           {activePage === 'Overview' ? (
-            <Overview onNavigate={setActivePage} />
+            <Overview onNavigate={navigate} refresh={refresh} hideNames={hideNames} />
           ) : activePage === 'Video Analysis' ? (
             <VideoAnalysis />
           ) : activePage === 'Live Monitoring' ? (
             <LiveMonitoring />
+          ) : activePage === 'Movement Timeline' ? (
+            <MovementTimeline key="timeline" />
+          ) : activePage === 'Event Review' ? (
+            <MovementTimeline key="events" onDirty={setReviewDirty} />
+          ) : activePage === 'Observability' || activePage === 'Session Reports' ? (
+            <MovementTimeline key={activePage} initialSession={session} insight={activePage} />
           ) : (
-            <FeaturePlaceholder page={activePage} onNavigate={setActivePage} />
+            <section className="panel scarb-settings">
+              <h1>Workspace settings</h1>
+              <p>Overview preferences are saved in this browser.</p>
+              <label><input type="checkbox" checked={hideNames} onChange={e => {
+                setHideNames(e.target.checked)
+                savePreference('hideNames',e.target.checked)
+              }}/>Show session IDs instead of filenames on Overview</label>
+              <label><input type="checkbox" checked={refresh} onChange={e => {
+                setRefresh(e.target.checked)
+                savePreference('refresh',e.target.checked)
+              }}/>Refresh Overview when this window regains focus</label>
+              <p role="status">{notice}</p>
+              <h3>Local data and camera</h3>
+              <p>Use browser site permissions to manage the camera. These preferences leave recordings, saved reviews and analysis thresholds unchanged.</p>
+              <button className="secondary-button" onClick={() => navigate('Session Reports')}>Open session reports</button>
+            </section>
           )}
 
           <footer className="app-footer">

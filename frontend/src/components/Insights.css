@@ -1,0 +1,12 @@
+.insight .insight-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:18px 0}
+.insight-grid div {background:#111d2c;border:1px solid #253749;border-radius:10px;padding:14px;color:#a9bfd3}
+.insight-grid strong {display:block;font-size:18px;color:#e3edf7;margin-top:7px}
+.insight-table {overflow:auto;margin:14px 0}
+.insight-table table {width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+.insight-table :is(th,td) {border-bottom:1px solid #283b50;padding:12px}
+.insight-table th {color:#abc6da}
+.insight-row {display:grid;grid-template-columns:95px 1fr 190px;align-items:center;gap:14px;margin:12px 0}
+.insight-row progress {width:100%;accent-color:#35c7bc;min-width:0}
+.insight-gaps {display:flex;flex-wrap:wrap;gap:10px;max-height:220px;overflow:auto}
+.insight .posture-timeline-toolbar {margin:20px 0 8px}
+@media(max-width:620px){.insight-row {grid-template-columns:1fr auto;gap:5px}.insight-row progress {grid-column:1/-1;grid-row:2}}

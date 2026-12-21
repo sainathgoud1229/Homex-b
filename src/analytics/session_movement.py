@@ -6,6 +6,7 @@ import subprocess
 
 import numpy as np
 
+from src.analytics.frame_quality import BLOCKED, quality_spans
 from src.analytics.slow_elbow import slow_elbow_reviews
 from src.analytics.temporal_smoothing import TemporalSmoother
 from src.events.repetition_detector import RepetitionDetector
@@ -69,12 +70,18 @@ class MovementSession:
         self.fps = fps
         self.times = []
         self.samples = {}
+        self.scene_flags = []
 
-    def add(self, seconds, people):
+    def add(self, seconds, people, *, scene=None, detections=None):
         if not math.isfinite(seconds) or seconds < 0 or (self.times and seconds <= self.times[-1]):
             raise ValueError("Invalid movement clock")
         index = len(self.times)
         self.times.append(seconds)
+        if detections == 0 and scene not in BLOCKED:
+            scene = "person_not_detected"
+        self.scene_flags.append(scene)
+        if scene in BLOCKED or scene == "person_not_detected":
+            return
         seen = set()
         for person in people:
             tid = person.get("track_id")
@@ -98,6 +105,8 @@ class MovementSession:
         if not clock_ok:
             out.update(clock="unverified", warning="Source timestamps differ from playback or could not be verified. Repetition analysis withheld.")
             return out
+        scene_spans = quality_spans(self.times, self.scene_flags, self.fps)
+        out["scene_quality"] = dict(method="scene_grid_v1", intervals=scene_spans)
         for tid, regions in sorted(self.samples.items()):
             events, periods, coverage = [], [], {}
             for name in REGIONS:
@@ -114,6 +123,17 @@ class MovementSession:
             occupied = length((e["start_seconds"], e["end_seconds"]) for e in events)
             usable = length(periods)
             reviews = slow_elbow_reviews(regions, self.session, tid, self.fps)
+            # The experimental detector can bridge short gaps. Never bridge excluded scenes.
+            def reasons(event):
+                return {s["reason"] for s in scene_spans if s["start_seconds"] <= event["end_seconds"]
+                        and s["end_seconds"] > event["start_seconds"]}
+            reviews = [e for e in reviews if not reasons(e).intersection(BLOCKED | {"person_not_detected"})]
+            for event in events + reviews:
+                flags = reasons(event)
+                if flags:
+                    event.update(scene_flags=sorted(flags), review_required=True,
+                                 signal_confidence_label=event["confidence_label"],
+                                 confidence_label="Low", observability_status="partial")
             for item in reviews:
                 item.update(start_time=timestamp(item["start_seconds"]),
                             end_time=timestamp(item["end_seconds"]))

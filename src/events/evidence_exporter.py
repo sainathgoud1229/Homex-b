@@ -1,4 +1,4 @@
-"""Export SCARB AI unified events from constant-frame-rate video. Run from the homfx root."""
+"""Export SAACHIVYA MEDICAL unified events from constant-frame-rate video. Run from the homfx root."""
 import argparse
 import csv
 import hashlib

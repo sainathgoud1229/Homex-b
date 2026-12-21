@@ -16,6 +16,7 @@ import {
 import MovementReview, { type Report } from './MovementReview'
 
 interface PostureTimelineProps {
+  playhead?: number
   movementUrl?: string
   tracked?: boolean
   timelineUrl: string
@@ -55,6 +56,7 @@ function formatPosture(status: string): string {
 }
 
 function PostureTimeline({
+  playhead,
   tracked = false,
   movementUrl,
   timelineUrl,
@@ -209,7 +211,7 @@ function PostureTimeline({
       )}
 
       {reportError && <p role="alert">{reportError}</p>}
-      {report && <MovementReview report={report} track={track} seek={onSeek} />}
+      {report && <MovementReview playhead={playhead} report={report} track={track} seek={onSeek} />}
       {!loading && !error && (!tracked || track !== '') && (
         <>
           <div className="video-metrics-grid">
