@@ -74,9 +74,12 @@ class TestMovementSession(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.add(0,[])
         self.assertIn('warning',m.report(False))
-        with patch('subprocess.check_output',return_value='0.0\n0.04\n0.08\n'):
+        with patch('subprocess.check_output',return_value=json.dumps({
+            "frames": [{"best_effort_timestamp_time": t} for t in (0, .04, .08)]
+        })):
             self.assertTrue(source_clock_ok('x',25,3))
-            self.assertFalse(source_clock_ok('x',30,3))
+            with self.assertLogs('src.analytics.session_movement', level='WARNING'):
+                self.assertFalse(source_clock_ok('x',30,3))
 
     def test_intervals(self):
         self.assertEqual(timestamp(3661.125),'01:01:01.125')

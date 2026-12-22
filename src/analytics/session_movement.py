@@ -1,5 +1,7 @@
 """Local movement candidates. Missing evidence splits tracks and body regions."""
 from collections import defaultdict
+import json
+import logging
 import math
 from statistics import median
 import subprocess
@@ -22,19 +24,41 @@ def timestamp(value):
     return f"{hours:02}:{minutes:02}:{seconds:02}.{ms:03}"
 
 
-def source_clock_ok(source, fps, count):
-    """Avoid claiming exact source timing when the encoded constant clock drifts."""
+def check_source_clock(source, fps, count):
+    """Return (verified, detail) for decoded video timestamps relative to frame 0."""
+    if count <= 0 or not math.isfinite(fps) or fps <= 0:
+        return False, "Invalid frame count or playback rate"
     try:
-        lines = subprocess.check_output([
+        output = subprocess.check_output([
             "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-            "frame=best_effort_timestamp_time", "-of", "csv=p=0", str(source)
-        ], text=True, timeout=120).splitlines()
-        times = [float(line.split(",")[0]) for line in lines if line.strip(", ")]
-        return len(times) == count and count > 0 and all(
-            math.isfinite(t) and abs(t-times[0]-i/fps) <= .0011
-            and (not i or t > times[i-1]) for i, t in enumerate(times))
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
+            "frame=best_effort_timestamp_time", "-of", "json", str(source)
+        ], text=True, timeout=360)
+        frames = json.loads(output)["frames"]
+        if not isinstance(frames, list):
+            return False, "Invalid ffprobe frame list"
+        if len(frames) != count:
+            return False, f"ffprobe decoded {len(frames)} frames, expected {count}"
+        times = [float(row["best_effort_timestamp_time"]) for row in frames]
+    except subprocess.TimeoutExpired:
+        return False, "ffprobe timed out after 360 seconds"
+    except subprocess.CalledProcessError as exc:
+        return False, f"ffprobe exited with status {exc.returncode}"
+    except OSError as exc:
+        return False, f"Cannot run ffprobe ({type(exc).__name__})"
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return False, "Missing or malformed frame timestamp"
+    for i, t in enumerate(times):
+        if not math.isfinite(t) or (i and t <= times[i-1]):
+            return False, f"Invalid or non-increasing timestamp at frame {i}"
+    drift, index = max((abs(t-times[0]-i/fps), i) for i, t in enumerate(times))
+    return drift <= .0011, f"Maximum drift {drift*1000:.6f} ms at frame {index} (limit 1.1 ms)"
+
+
+def source_clock_ok(source, fps, count):
+    ok, detail = check_source_clock(source, fps, count)
+    if not ok:
+        logging.getLogger(__name__).warning("Video clock unverified: %s", detail)
+    return ok
 
 
 def merge(spans):

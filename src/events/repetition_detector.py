@@ -82,6 +82,32 @@ class RepetitionDetector:
             "true", "1"
         }
 
+    def _rests(self, rows):
+        """Find sustained near-still positions within one visible landmark run."""
+        # A narrow band relative to the minimum accepted cycle amplitude.
+        # Check both axes so a turning point on one axis need not split motion.
+        band = self.estimator.min_amplitude / 10
+        start = 0
+        low = high = None
+        for i, row in enumerate(rows):
+            point = (float(row["smoothed_normalized_x"]),
+                     float(row["smoothed_normalized_y"]))
+            if not all(math.isfinite(v) for v in point):
+                return
+            if low is None:
+                low = high = point
+                continue
+            low = tuple(map(min, low, point))
+            high = tuple(map(max, high, point))
+            if max(high[0] - low[0], high[1] - low[1]) <= band:
+                continue
+            if i - start >= 4 and rows[i-1]["timestamp_seconds"] - rows[start]["timestamp_seconds"] >= 0.75:
+                yield start, i
+            start = i
+            low = high = point
+        if len(rows) - start >= 4 and rows[-1]["timestamp_seconds"] - rows[start]["timestamp_seconds"] >= 0.75:
+            yield start, len(rows)
+
     def _windows(self, rows):
 
         # Always evaluate the complete continuous run.
@@ -216,7 +242,22 @@ class RepetitionDetector:
 
             local_candidates = []
 
-            for window in self._windows(rows):
+            rests = list(self._rests(rows))
+            boundaries = [(rows[a]["frame_index"], rows[b-1]["frame_index"])
+                          for a, b in rests]
+
+            def analysis_windows():
+                # Retain baseline windows for coverage, including observable rest.
+                yield from self._windows(rows)
+                start = 0
+                for a, b in rests:
+                    if a - start > self.fps * self.estimator.min_duration:
+                        yield from self._windows(rows[start:a])
+                    start = b
+                if rests and len(rows) - start > self.fps * self.estimator.min_duration:
+                    yield from self._windows(rows[start:])
+
+            for window in analysis_windows():
 
                 analysed_windows += 1
 
@@ -279,6 +320,10 @@ class RepetitionDetector:
 
                     start_frame = frames[first]
                     end_frame = frames[last]
+
+                    if any(start_frame < a and end_frame > b for a, b in boundaries):
+                        reasons["spans_visible_rest"] += 1
+                        continue
 
                     start_seconds = times[first]
                     end_seconds = times[last]

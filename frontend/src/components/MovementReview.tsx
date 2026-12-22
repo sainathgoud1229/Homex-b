@@ -205,7 +205,7 @@ export default function MovementReview({ report, track, seek, playhead, onDirty 
           <span>Playback {sec(playhead)} / {sec(duration)}</span>
         </div>}
         <p>Track {track} · All regions · {data.analysable_seconds ? data.events.length + ' regional candidates' : 'Insufficient continuous observation'}
-          {' · '}{sec(data.occupied_seconds)} occupied · {data.events_per_minute?.toFixed(2) ?? '—'} candidates per analysable minute</p>
+          {' · '}{data.analysable_seconds > 0 ? sec(data.occupied_seconds) : '—'} occupied · {data.events_per_minute?.toFixed(2) ?? '—'} candidates per analysable minute</p>
         {!!slow.length && <button type="button" className="video-secondary-button"
           onClick={() => document.getElementById('slow-' + slow[0].event_id)?.focus()}>
           Review slow elbow movement ({slow.length})
