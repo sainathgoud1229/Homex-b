@@ -1,0 +1,120 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SAACHIVYA MEDICAL | Runtime comparison</title>
+<style>
+body{font:16px/1.5 system-ui;color:#deedf7;background:#08141f;margin:3% auto;padding:15px;max-width:850px}small,a{color:#59dacf}video{width:100%;height:32vh;background:#112333}button,select{background:#173149;color:white;padding:10px;border:1px solid #3a5c70;border-radius:6px;margin:4px}button:enabled{background:#096965;cursor:pointer}pre{white-space:pre-wrap;color:#97e7dc}h1{margin:.3em 0}
+</style>
+<small>SAACHIVYA MEDICAL &nbsp; / &nbsp; 56.3 &nbsp; / &nbsp; LOCAL ONLY</small>
+<h1>Camera runtime comparison</h1>
+<p>Repeat the same movements in each block. Keep lighting and camera distance steady. The runtime test uses OpenCV, ORT, ORT, OpenCV. The response test uses split, joined, joined, split. Keep the tab visible.</p>
+<button id="diagnose">Check delay without camera</button>
+<select id="experiment"><option value="runtime">56.2 repeat • OpenCV vs ORT</option><option value="write">56.3 • OpenCV only, split vs joined responses</option></select>
+<div id="progress">Keep this tab visible until all four blocks finish. The camera stops if the tab is hidden.</div>
+<video autoplay muted playsinline></video>
+<p><label><input type=checkbox id=agree> Everyone in view agrees to local camera processing. Only measurements are exported.</label></p>
+<select id=scene><option value=solo>One person</option><option value=multi>Two or more people</option></select>
+<select id=seconds><option value=30>120 seconds</option><option value=75>300 seconds</option><option value=3>12-second check</option></select>
+<button id=start>Start comparison</button><button disabled id=stop>Stop</button> <a hidden id=save>Download JSON</a>
+<pre id=log>Ready</pre>
+<script>
+const $=id=>document.getElementById(id),v=document.querySelector('video'),clock=()=>performance.now(),order=['OpenCV','ORT','ORT','OpenCV'];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const round=n=>Math.round(n*100)/100;
+let stream,active=false,reason=null;
+function busy(b){for(const id of ['start','diagnose','seconds','scene','experiment'])$(id).disabled=b}
+function publish(report){
+ const link=$('save');if(link.href)URL.revokeObjectURL(link.href);
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.download='runtime563-'+report.scene+'-'+Date.now()+'.json';link.hidden=false;
+}
+$('diagnose').onclick=async()=>{
+ busy(true);$('save').hidden=true;
+ const data=new Blob([new Uint8Array(65536)],{type:'image/jpeg'});
+ const r={step:'56.3',scene:'delay',samples:[],complete:false};
+ let hidden=document.hidden; const change=()=>{hidden ||= document.hidden};
+ document.addEventListener('visibilitychange',change);
+ try{
+ for(let i=0;i<44;i++){
+ const write=['split','joined','joined','split'][i%4];
+ const t=clock();
+ const res=await fetch('/frame',{method:'POST',headers:{'X-Test':'TOKEN_HERE','X-Mode':'OpenCV','X-Synthetic':'yes','X-Write':write},body:data,signal:AbortSignal.timeout(8000)});
+ const h=clock();const item=await res.json();const end=clock();
+ if(!res.ok||item.bytes!==data.size)throw Error(item.error||'length mismatch');
+ if(hidden)throw Error('tab_hidden');
+ if(i>=4)r.samples.push({write,server_ms:round(item.server_ms),after_headers_ms:round(end-h),other_ms:round(end-t-item.server_ms)});
+ $('log').textContent='Checking response delay '+(i+1)+'/44';
+ }
+ r.complete=true;
+ for(const w of ['split','joined']){
+ const a=r.samples.filter(x=>x.write===w).map(x=>x.other_ms).sort((a,b)=>a-b);
+ r[w]={median_ms:round((a[9]+a[10])/2),p95_ms:a[18]};
+ }
+ $('log').textContent='Median extra time • split '+r.split.median_ms+' ms • joined '+r.joined.median_ms+' ms. Download JSON before starting another test.';
+ }catch(e){r.failure=String(e);$('log').textContent=r.failure}
+ finally{document.removeEventListener('visibilitychange',change);busy(false);publish(r)}
+};
+function closeCamera(why){if(active&&why)reason=why;active=false;stream?.getTracks().forEach(t=>t.stop());v.srcObject=null}
+$('stop').onclick=()=>closeCamera('stop_button');window.onpagehide=()=>closeCamera('page_hidden');$('agree').onchange=()=>{if(!$('agree').checked)closeCamera('consent_withdrawn')};
+document.onvisibilitychange=()=>{if(document.hidden&&active)closeCamera('tab_hidden')};
+function stats(list,elapsed){
+ const res={frames:list.length,seconds:round(elapsed/1000),fps:elapsed?round(1000*list.length/elapsed):0,multi_pose_frames:list.filter(x=>x.poses>=2).length,no_pose_frames:list.filter(x=>!x.poses).length,pose_errors:list.reduce((s,x)=>s+x.pose_errors,0)};
+ if(!list.length)return res;
+ for(const key of ['encode','decode','detect','pose','pipeline','roundtrip','other']){
+ const a=list.map(x=>x[key]).sort((a,b)=>a-b);
+ res[key+'_ms']={median:round(a[Math.ceil(.5*a.length)-1]),p95:round(a[Math.ceil(.95*a.length)-1])};
+ }
+ res.process_peak_MiB=round(Math.max(...list.map(x=>x.rss)));
+ return res;
+}
+$('start').onclick=async()=>{
+ if(!$('agree').checked){$('log').textContent='Please confirm consent.';return}
+ reason=null;busy(true);const experiment=$('experiment').value;
+ const duration=Number($('seconds').value)*1000;
+ const report={step:'56.3',experiment,scene:$('scene').value,requested_seconds:duration*4/1000,blocks:[],errors:[],gaps:[],complete:false};
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ $('save').hidden=true;$('start').disabled=true;$('stop').disabled=false;active=true;
+ let stamp=-1,failed=0;
+ try{
+ $('log').textContent='Waiting for camera permission…';
+ stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:960,height:540}});
+ if(!active)return;v.srcObject=stream;await v.play();
+ const scale=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight));canvas.width=v.videoWidth*scale;canvas.height=v.videoHeight*scale;
+ report.resolution=[canvas.width,canvas.height];
+ for(let i=0;i<4&&active;i++){
+ const write=experiment==='write'&&[1,2].includes(i)?'joined':'split';
+ const mode=experiment==='write'?'OpenCV':order[i],start=clock(),rows=[];let previous=start,reset=true;
+ try{
+ while(active&&clock()-start<duration){
+ if(v.currentTime===stamp){if(clock()-previous>4000)throw Error('camera_stall');await sleep(6);continue}
+ stamp=v.currentTime;const t=clock();
+ if(t-previous>500){report.gaps.push({block:i+1,ms:round(t-previous)});reset=true}
+ previous=t;
+ try{
+ ctx.drawImage(v,0,0,canvas.width,canvas.height);
+ const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.75));
+ if(!blob)throw Error('jpeg_encode');
+ if(!active)break;
+ const sent=clock();
+ const response=await fetch('/frame',{method:'POST',headers:{'X-Test':'TOKEN_HERE','X-Write':write,'X-Mode':mode,'X-Reset':reset?'yes':'no'},body:blob,signal:AbortSignal.timeout(8000)});
+ const item=await response.json();
+ if(!response.ok)throw Error(item.error||'http_'+response.status);
+ const now=clock();item.encode=sent-t;item.roundtrip=now-t;item.other=now-sent-item.pipeline-item.decode;item.at=now;
+ rows.push(item);failed=0;reset=false;
+ $('progress').textContent='Total time remaining ≈ '+Math.max(0,Math.ceil(((4-i)*duration-now+start)/1000))+' seconds • '+write+' • Keep this tab open';
+ $('log').textContent='Block '+(i+1)+'/4  •  '+mode+'  •  '+Math.max(0,Math.ceil((duration-now+start)/1000))+' s left\n'+round(1000*rows.length/(now-start))+' FPS  •  '+item.poses+' poses  •  '+report.errors.length+' errors';
+ }catch(e){report.errors.push({block:i+1,at_ms:round(t-start),reason:e.name+': '+e.message});reset=true;if(++failed>=3)throw Error('three_consecutive_failures');await sleep(150)}
+ }
+ }finally{
+ const last=rows.at(-1);
+ report.blocks.push({mode,write,...stats(rows,clock()-start),cpu_pct_one_core:rows.length>1?round(100000*(last.cpu-rows[0].cpu)/(last.at-rows[0].at)):null})
+ }
+ }
+ report.complete=active&&report.blocks.length===4&&report.blocks.every(b=>b.frames>0&&b.seconds>=duration/1000-.01);
+ }catch(e){report.failure=e.name+': '+e.message}
+ finally{
+ report.stop_reason=reason||report.failure||(report.complete?'completed':'insufficient_frames');
+ $('progress').textContent='Finished • '+report.stop_reason;busy(false);
+ closeCamera();$('start').disabled=false;$('stop').disabled=true;
+ report.status=report.complete?'Duration completed':'Incomplete';
+ $('log').textContent=report.status+'  •  '+report.errors.length+' errors  •  '+report.gaps.length+' gaps over 500 ms\n'+(report.failure||'')+'\n'+report.blocks.map(b=>b.mode+'   '+b.fps+' FPS   '+(b.pipeline_ms?.median??'—')+' ms median   '+b.multi_pose_frames+' multi-pose frames').join('\n');
+ publish(report);
+ }
+}
+</script></html>
