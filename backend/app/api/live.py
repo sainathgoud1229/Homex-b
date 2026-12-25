@@ -77,7 +77,9 @@ async def movement_stream(socket, session_id, code=None):
         if width > MAX_FRAME_WIDTH:
             frame = cv2.resize(frame, (MAX_FRAME_WIDTH, round(height*MAX_FRAME_WIDTH/width)))
         scene = scene_flag(frame)
+        pipeline_start = time.perf_counter()
         annotated, people, summary = await asyncio.to_thread(pipeline.process_frame, frame)
+        pipeline_ms = (time.perf_counter() - pipeline_start) * 1000
         movement.add(seconds, people, scene=scene, detections=summary["detected_persons"])
         paired = any(
             samples.get("left_elbow") and samples.get("right_elbow")
@@ -100,6 +102,7 @@ async def movement_stream(socket, session_id, code=None):
             raise RuntimeError("Cannot encode review frame")
         await socket.send_json(dict(type="result", session_id=session_id,
             frame_index=len(movement.times)-1, timestamp=format_elapsed_timestamp(seconds),
+            pipeline_ms=round(pipeline_ms, 3),
             timestamp_seconds=seconds, summary=dict(person_detected=summary["person_detected"],
             poses=summary["successful_poses"], detections=summary["detected_persons"],
             candidate_count=count, slow_count=slow_count, paired_elbows=paired), landmarks=[]))

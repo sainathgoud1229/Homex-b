@@ -1,3 +1,4 @@
+import { liveTiming, type TimingFrame } from './liveTiming'
 import { SharedSession, validCode } from './SharedSession'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -34,6 +35,7 @@ interface PoseSummary {
 }
 
 interface LiveResult {
+  pipeline_ms?: number
   frame_index: number
   timestamp: string
   timestamp_seconds: number
@@ -56,6 +58,7 @@ function LiveMonitoring() {
   const previewUrlRef = useRef<string | null>(null)
   const stoppedRef = useRef(false)
 
+  const [timing, setTiming] = useState<ReturnType<typeof liveTiming> | null>(null)
   const [devices, setDevices] = useState<CameraDevice[]>([])
   const [selectedDevice, setSelectedDevice] = useState('')
   const [sharedCode, setSharedCode] = useState('')
@@ -184,6 +187,7 @@ function LiveMonitoring() {
     if (isActive) return
 
     setError(null)
+    setTiming(null)
     setSessionId(null)
     setPreviewUrl(null)
     previewUrlRef.current = null
@@ -243,6 +247,11 @@ function LiveMonitoring() {
       socket.binaryType = 'blob'
       socketRef.current = socket
 
+      const timings: TimingFrame[] = []
+      let capture = 0
+      let sent = 0
+      let sends = 0
+      let pending: LiveResult | null = null
       let waitingForImage = false
       let frameTime = 0
       let receivedReport = false
@@ -293,6 +302,7 @@ function LiveMonitoring() {
         canvas.width = width
         canvas.height = height
 
+        capture = performance.now()
         context.drawImage(currentVideo, 0, 0, width, height)
 
         waitingForImage = true
@@ -314,7 +324,9 @@ function LiveMonitoring() {
               return
             }
 
+            sent = performance.now()
             socket.send(blob)
+            sends++
           },
           'image/jpeg',
           0.75,
@@ -368,6 +380,7 @@ function LiveMonitoring() {
           if (message.type === 'result') {
             const result = message as unknown as LiveResult
 
+            pending = result
             setTimestamp(result.timestamp)
             setFrameIndex(result.frame_index)
             setSummary(result.summary)
@@ -388,6 +401,11 @@ function LiveMonitoring() {
 
         // The backend sends a binary annotated JPEG after each JSON result.
         if (event.data instanceof Blob) {
+          if (pending && waitingForImage) {
+            timings.push({ capture, sent, received: performance.now(),
+              pipeline: pending.pipeline_ms, poses: pending.summary.poses })
+          }
+          pending = null
           const newUrl = URL.createObjectURL(event.data)
 
           evidence.current.push({ time: frameTime, url: newUrl })
@@ -413,10 +431,11 @@ function LiveMonitoring() {
         }
       }
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         window.clearTimeout(limit)
         if (socketRef.current === socket) {
           socketRef.current = null
+          setTiming(liveTiming(timings, sends, receivedReport, event.code))
           if (!receivedReport) setError('Live session ended without a report. Check the backend terminal.')
           setStatus('stopped')
           stoppedRef.current = true
@@ -676,6 +695,20 @@ function LiveMonitoring() {
           </div>
         </section>
       </div>
+
+      {timing && !isActive && <section className="video-output-panel">
+        <h3>Live session performance</h3>
+        <p>{timing.report_received ? 'Report received' : 'Incomplete session'} · {timing.paired} paired frames · {timing.fps ?? '—'} FPS · {timing.unpaired} unanswered</p>
+        <p>Capture to JPEG p95 {timing.capture_to_jpeg_ms?.p95 ?? '—'} ms · Pipeline p95 {timing.pipeline_ms?.p95 ?? '—'} ms · Gaps over 500 ms {timing.gaps_over_500ms}</p>
+        <button type="button" className="video-secondary-button" onClick={() => {
+          const url = URL.createObjectURL(new Blob([JSON.stringify(timing, null, 2)], { type: 'application/json' }))
+          const link = document.createElement('a')
+          link.href = url
+          link.download = 'live-timing-' + Date.now() + '.json'
+          link.click()
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+        }}>Download timing JSON</button>
+      </section>}
 
       {report && !isActive && <section className="video-output-panel">
         <div className="posture-timeline-toolbar">
