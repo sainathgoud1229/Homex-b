@@ -40,6 +40,11 @@ interface Track {
 }
 export interface Report {
   scene_quality?: SceneCheck
+  observation_audit?: {
+    person_samples: number
+    outcomes: Record<string, number>
+    slow_below_minimum: boolean
+  }
   frames: number
   session_id: string
   shared_session_id?: string
@@ -163,6 +168,20 @@ export default function MovementReview({ report, track, seek, playhead, onDirty 
       <span role="status">{message}</span>
     </div>}
     {!report.warning && <SceneQuality check={report.scene_quality} seek={seek} />}
+    {!report.warning && report.observation_audit && <>
+      {report.observation_audit.slow_below_minimum &&
+        <p>Slow elbow review unavailable for recordings below 10 FPS.</p>}
+      <details>
+        <summary>Tracking details · {report.observation_audit.person_samples} person observations</summary>
+        <p>One observation per processed person per frame after scene exclusions.
+          A visible joint may still lack continuous support.</p>
+        {Object.entries({
+          pose_missing: 'Pose unavailable', quality_rejected: 'Pose quality insufficient',
+          unassigned: 'No track assigned', awaiting_confirmation: 'Awaiting track confirmation',
+          no_relative_points: 'No usable body-relative points', with_points: 'Usable body-relative points'
+        }).map(([key, label]) => <div key={key}>{label} · {report.observation_audit?.outcomes[key] ?? 0}</div>)}
+      </details>
+    </>}
     {report.warning ? <p role="alert">{report.warning}</p> : onDirty ? <>
       <p>All tracks · {standard} standard candidates · {items.length-standard} experimental suggestions
         {revision !== null && ' · ' + pending + ' pending'}</p>

@@ -45,7 +45,7 @@ def format_elapsed_timestamp(seconds: float) -> str:
     )
 
 
-async def movement_stream(socket, session_id, code=None):
+async def movement_stream(socket, session_id, code=None, *, on_processed=None):
     """One local consented review. Keep frames in the browser only."""
     from src.analytics.session_movement import MovementSession
     from src.vision.multi_person_pipeline import MultiPersonPosePipeline
@@ -81,6 +81,8 @@ async def movement_stream(socket, session_id, code=None):
         annotated, people, summary = await asyncio.to_thread(pipeline.process_frame, frame)
         pipeline_ms = (time.perf_counter() - pipeline_start) * 1000
         movement.add(seconds, people, scene=scene, detections=summary["detected_persons"])
+        if on_processed is not None:
+            on_processed(len(movement.times))
         paired = any(
             samples.get("left_elbow") and samples.get("right_elbow")
             and samples["left_elbow"][-1][0] == samples["right_elbow"][-1][0] == len(movement.times)-1
@@ -157,7 +159,14 @@ async def live_monitoring(websocket: WebSocket):
         )
 
         if websocket.query_params.get("movement") == "1":
-            frame_index = await movement_stream(websocket, session["session_id"], code)
+            # Preserve progress even when receive/send raises before the return.
+            def remember_processed(count):
+                nonlocal frame_index
+                frame_index = count
+
+            frame_index = await movement_stream(
+                websocket, session["session_id"], code, on_processed=remember_processed
+            )
             close_reason = "movement_review_finished"
             return
 

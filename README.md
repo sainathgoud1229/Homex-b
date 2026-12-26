@@ -1,4 +1,7 @@
 # SAACHIVYA MEDICAL
+
+[Evaluation results and limitations](docs/evaluation-summary.md) · [Acceptance checks](docs/PS2-acceptance.md)
+
 ### AI-Powered Human Movement Monitoring and Video Analysis Platform
 
 **SAACHIVYA MEDICAL** is a computer vision-based movement monitoring platform designed to support the observation and review of human body movements through live camera input and uploaded video recordings.

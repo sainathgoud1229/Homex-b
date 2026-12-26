@@ -1,5 +1,5 @@
 """Local movement candidates. Missing evidence splits tracks and body regions."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 import json
 import logging
 import math
@@ -95,10 +95,22 @@ class MovementSession:
         self.times = []
         self.samples = {}
         self.scene_flags = []
+        self.pose_outcomes = Counter()
 
     def add(self, seconds, people, *, scene=None, detections=None):
         if not math.isfinite(seconds) or seconds < 0 or (self.times and seconds <= self.times[-1]):
             raise ValueError("Invalid movement clock")
+        # Reject duplicate assignments before changing the clock, audit or samples.
+        if detections != 0 and scene not in BLOCKED and scene != "person_not_detected":
+            people = tuple(people)
+            seen = set()
+            for person in people:
+                tid = person.get("track_id")
+                if tid is None:
+                    continue
+                if tid in seen:
+                    raise ValueError("Duplicate track in frame")
+                seen.add(tid)
         index = len(self.times)
         self.times.append(seconds)
         if detections == 0 and scene not in BLOCKED:
@@ -106,19 +118,29 @@ class MovementSession:
         self.scene_flags.append(scene)
         if scene in BLOCKED or scene == "person_not_detected":
             return
-        seen = set()
         for person in people:
+            # Count each processed person once, after scene exclusions.
             tid = person.get("track_id")
+            if not person.get("pose_available"):
+                outcome = "pose_missing"
+            elif (person.get("quality") or {}).get("quality_status") not in ("valid", "partial"):
+                outcome = "quality_rejected"
+            elif tid is None:
+                outcome = "unassigned"
+            elif not person.get("track_confirmed"):
+                outcome = "awaiting_confirmation"
+            else:
+                outcome = "confirmed"
             if tid is None:
+                self.pose_outcomes[outcome] += 1
                 continue
-            if tid in seen:
-                raise ValueError("Duplicate track in frame")
-            seen.add(tid)
             by_region = self.samples.setdefault(tid, defaultdict(list))
-            if (not person["track_confirmed"] or not person["pose_available"]
-                    or person["quality"]["quality_status"] not in ("valid", "partial")):
+            if outcome != "confirmed":
+                self.pose_outcomes[outcome] += 1
                 continue
-            for name, (x, y) in relative_points(person).items():
+            points = relative_points(person)
+            self.pose_outcomes["with_points" if points else "no_relative_points"] += 1
+            for name, (x, y) in points.items():
                 by_region[name].append((index, seconds, x, y))
 
     def report(self, clock_ok=True):
@@ -129,6 +151,11 @@ class MovementSession:
         if not clock_ok:
             out.update(clock="unverified", warning="Source timestamps differ from playback or could not be verified. Repetition analysis withheld.")
             return out
+        out["observation_audit"] = dict(
+            person_samples=sum(self.pose_outcomes.values()),
+            outcomes=dict(self.pose_outcomes),
+            slow_below_minimum=self.fps is not None and self.fps < 10,
+        )
         scene_spans = quality_spans(self.times, self.scene_flags, self.fps)
         out["scene_quality"] = dict(method="scene_grid_v1", intervals=scene_spans)
         for tid, regions in sorted(self.samples.items()):
