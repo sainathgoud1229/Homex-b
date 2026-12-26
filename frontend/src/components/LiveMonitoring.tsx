@@ -1,5 +1,6 @@
 import { liveTiming, type TimingFrame } from './liveTiming'
-import { SharedSession, validCode } from './SharedSession'
+import { SharedSession } from './SharedSession'
+import { validCode } from './sharedCode'
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -18,7 +19,7 @@ import MovementReview, { type Report } from './MovementReview'
 import './VideoAnalysis.css'
 import './LiveMonitoring.css'
 
-const WS_URL = 'ws://localhost:8000/api/v1/live/ws?movement=1'
+const WS_URL = 'ws://127.0.0.1:8000/api/v1/live/ws?movement=1'
 
 interface CameraDevice {
   deviceId: string
@@ -29,7 +30,7 @@ interface PoseSummary {
   person_detected: boolean
   poses: number
   detections: number
-  candidate_count: number
+  candidate_count: number | null
   slow_count?: number
   paired_elbows?: boolean
 }
@@ -108,41 +109,29 @@ function LiveMonitoring() {
 
   const isActive = status === 'connecting' || status === 'connected' || status === 'finishing'
 
-  const loadCameras = async () => {
-    try {
-      const available = await navigator.mediaDevices.enumerateDevices()
-
-      const cameras = available
-        .filter((device) => device.kind === 'videoinput')
-        .map((device, index) => ({
-          deviceId: device.deviceId,
-          label: device.label || `Camera ${index + 1}`,
-        }))
-
-      setDevices(cameras)
-
-      if (!selectedDevice && cameras.length > 0) {
-        setSelectedDevice(cameras[0].deviceId)
-      }
-    } catch {
-      setError('Unable to list camera devices in this browser.')
-    }
-  }
-
   useEffect(() => {
+    let active = true
+    let request = 0
+    async function loadCameras() {
+      const current = ++request
+      try {
+        if (!navigator.mediaDevices?.enumerateDevices) return
+        const available = await navigator.mediaDevices.enumerateDevices()
+        if (!active || current !== request) return
+        const cameras = available.filter(d => d.kind === 'videoinput').map((d, index) => ({
+          deviceId: d.deviceId, label: d.label || `Camera ${index + 1}`,
+        }))
+        setDevices(cameras)
+        setSelectedDevice(old => cameras.some(d => d.deviceId === old) ? old : cameras[0]?.deviceId ?? '')
+      } catch {
+        if (active && current === request) setError('Unable to list cameras. Try the default camera.')
+      }
+    }
     void loadCameras()
-
-    navigator.mediaDevices?.addEventListener(
-      'devicechange',
-      loadCameras,
-    )
-
+    navigator.mediaDevices?.addEventListener('devicechange', loadCameras)
     return () => {
-      navigator.mediaDevices?.removeEventListener(
-        'devicechange',
-        loadCameras,
-      )
-
+      active = false
+      navigator.mediaDevices?.removeEventListener('devicechange', loadCameras)
       if (player.current !== null) window.clearTimeout(player.current)
       evidence.current.forEach(item => URL.revokeObjectURL(item.url))
       stoppedRef.current = true
@@ -242,6 +231,10 @@ function LiveMonitoring() {
 
       video.srcObject = stream
       await video.play()
+      if (stoppedRef.current || streamRef.current !== stream) {
+        stream.getTracks().forEach(track => track.stop())
+        return
+      }
 
       const socket = new WebSocket(WS_URL + (sharedCode ? '&shared_session_id=' + encodeURIComponent(sharedCode) : ''))
       socket.binaryType = 'blob'
@@ -257,6 +250,7 @@ function LiveMonitoring() {
       let receivedReport = false
       let lastPresented = -1
 
+      let encodeFailures = 0
       const sendNextFrame = () => {
         if (
           stoppedRef.current ||
@@ -287,12 +281,14 @@ function LiveMonitoring() {
         const context = canvas.getContext('2d')
 
         if (!context) {
+          socket.close()
           setError('Could not initialize the camera capture canvas.')
           return
         }
 
-        const width = currentVideo.videoWidth
-        const height = currentVideo.videoHeight
+        const width = Math.min(960, currentVideo.videoWidth)
+        const height = currentVideo.videoWidth
+          ? Math.round(currentVideo.videoHeight * width / currentVideo.videoWidth) : 0
 
         if (!width || !height) {
           window.setTimeout(sendNextFrame, 200)
@@ -309,20 +305,21 @@ function LiveMonitoring() {
 
         canvas.toBlob(
           (blob) => {
-            if (
-              !blob ||
-              stoppedRef.current ||
-              socket.readyState !== WebSocket.OPEN
-            ) {
+            if (stoppedRef.current || socket.readyState !== WebSocket.OPEN) return
+            if (!blob || !blob.size || blob.size > 2 * 1024 * 1024) {
               waitingForImage = false
+              if (++encodeFailures <= 3) {
+                window.setTimeout(sendNextFrame, 100)
+              } else {
+                stoppedRef.current = true
+                stream.getTracks().forEach(track => track.stop())
+                setStatus('finishing')
+                setError('Camera encoding failed repeatedly. Review captured frames or restart.')
+                socket.send(new ArrayBuffer(0))
+              }
               return
             }
-
-            if (blob.size > 2 * 1024 * 1024) {
-              waitingForImage = false
-              setError('Captured frame exceeds the backend 2 MB limit.')
-              return
-            }
+            encodeFailures = 0
 
             sent = performance.now()
             socket.send(blob)
@@ -549,7 +546,7 @@ function LiveMonitoring() {
               disabled={isActive}
             >
               {devices.length === 0 && (
-                <option value="">No camera detected</option>
+                <option value="">Default camera</option>
               )}
 
               {devices.map((device) => (
@@ -564,7 +561,7 @@ function LiveMonitoring() {
             <button
               className="live-start-button"
               onClick={startMonitoring}
-              disabled={!validCode(sharedCode) || !consent || isActive || devices.length === 0}
+              disabled={!validCode(sharedCode) || !consent || isActive}
             >
               <Camera size={16} />
               Start monitoring
@@ -676,11 +673,16 @@ function LiveMonitoring() {
           </div>
           <div className="live-repetition-notice" role="status">
             <strong>Repeated movement candidates</strong>
-            <span>{report ? report.tracks.reduce((n, t) => n+t.events.length, 0) + ' candidates across all tracks'
-              : summary ? summary.candidate_count + ' provisional · updated every 3 seconds' : 'Awaiting camera observations'}</span>
-            <span>Experimental slow elbow reviews · {report
+            <span>{report
+              ? report.tracks.some(t => t.analysable_seconds > 0)
+                ? report.tracks.reduce((n, t) => n+t.events.length, 0) + ' candidates in analysable intervals'
+                : 'Insufficient continuous observation'
+              : summary?.candidate_count != null
+                ? summary.candidate_count + ' provisional · updated every 3 seconds'
+                : 'Awaiting continuous observation'}</span>
+            <span>Experimental slow elbow reviews · {(report
               ? report.tracks.reduce((n, t) => n + (t.slow_elbow_reviews?.length ?? 0), 0)
-              : summary?.slow_count ?? '—'}</span>
+              : summary?.slow_count) || '—'}</span>
             {isActive && <span>{summary?.paired_elbows
               ? 'Both elbows tracked in this frame.'
               : 'Step back so both shoulders and elbows stay in view.'}</span>}
@@ -715,7 +717,7 @@ function LiveMonitoring() {
           <label htmlFor="live-review-track">Review track</label>
           <select id="live-review-track" value={track} onChange={e => setTrack(e.target.value)}>
             <option value="">Select a track</option>
-            {report.tracks.map(row => <option key={row.track_id} value={row.track_id}>ID {String(row.track_id).padStart(3, '0')} · {row.events.length} standard · {row.slow_elbow_reviews?.length ?? 0} slow</option>)}
+            {report.tracks.map(row => <option key={row.track_id} value={row.track_id}>ID {String(row.track_id).padStart(3, '0')} · {row.analysable_seconds > 0 ? row.events.length : '—'} standard · {row.slow_elbow_reviews?.length || '—'} slow</option>)}
           </select>
         </div>
         <MovementReview key={report.session_id} report={report} track={track} seek={seconds => {

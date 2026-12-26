@@ -43,12 +43,9 @@ const POSTURE_LABELS: Record<string, string> = {
 
 function formatTimestamp(seconds: number): string {
   const milliseconds = Math.round(seconds * 1000)
-  const minutes = Math.floor(milliseconds / 60000)
-  const remainder = (milliseconds % 60000) / 1000
-
-  return `${String(minutes).padStart(2, '0')}:${remainder
-    .toFixed(3)
-    .padStart(6, '0')}`
+  const parts = [Math.floor(milliseconds / 3600000), Math.floor(milliseconds / 60000) % 60,
+    Math.floor(milliseconds / 1000) % 60]
+  return parts.map(v => String(v).padStart(2, '0')).join(':') + '.' + String(milliseconds % 1000).padStart(3, '0')
 }
 
 function formatPosture(status: string): string {

@@ -55,7 +55,7 @@ async def movement_stream(socket, session_id, code=None, *, on_processed=None):
     await socket.send_json(dict(type="connected", session_id=session_id))
     start = None
     last_report = 0
-    count = 0
+    count = None
     slow_count = 0
     marker_until = -1.0
     while True:
@@ -90,9 +90,10 @@ async def movement_stream(socket, session_id, code=None, *, on_processed=None):
         )
         if seconds-last_report >= 3:
             interim = await asyncio.to_thread(movement.report)
-            next_count = sum(t["candidate_count"] for t in interim["tracks"])
+            counts = [t["candidate_count"] for t in interim["tracks"] if t["candidate_count"] is not None]
+            next_count = sum(counts) if counts else None
             slow_count = sum(len(t["slow_elbow_reviews"]) for t in interim["tracks"])
-            if next_count > count:
+            if (next_count or 0) > (count or 0):
                 marker_until = seconds + 2
             count = next_count
             last_report = seconds

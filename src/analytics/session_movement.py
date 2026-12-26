@@ -96,6 +96,7 @@ class MovementSession:
         self.samples = {}
         self.scene_flags = []
         self.pose_outcomes = Counter()
+        self.visibility_flags = defaultdict(list)
 
     def add(self, seconds, people, *, scene=None, detections=None):
         if not math.isfinite(seconds) or seconds < 0 or (self.times and seconds <= self.times[-1]):
@@ -138,10 +139,36 @@ class MovementSession:
             if outcome != "confirmed":
                 self.pose_outcomes[outcome] += 1
                 continue
+            # Low visibility alone cannot establish the cause of a missing point.
+            # Store only hints for a human to inspect, never substitute a position.
+            for mark in person["landmarks"]:
+                name = mark["landmark_name"]
+                if name not in REGIONS or mark["observable"]:
+                    continue
+                if mark.get("inside_frame") is False and mark.get("presence") is not None:
+                    reason = "outside_frame"
+                elif (mark.get("inside_frame") and (mark.get("presence") or 0) >= .5
+                      and mark.get("visibility") is not None and mark["visibility"] < .5):
+                    reason = "possible_occlusion"
+                else:
+                    continue
+                self.visibility_flags[tid, name].append((index, reason))
             points = relative_points(person)
             self.pose_outcomes["with_points" if points else "no_relative_points"] += 1
             for name, (x, y) in points.items():
                 by_region[name].append((index, seconds, x, y))
+
+    def _visibility_spans(self, tid, name):
+        spans = []
+        for i, reason in self.visibility_flags.get((tid, name), ()):
+            start = self.times[i]
+            end = ((i+1)/self.fps if self.fps else
+                   min(start+.25, self.times[min(i+1, len(self.times)-1)]))
+            if spans and spans[-1]["reason"] == reason and spans[-1]["end_seconds"] == start:
+                spans[-1]["end_seconds"] = end
+            else:
+                spans.append(dict(start_seconds=start, end_seconds=end, reason=reason))
+        return spans
 
     def report(self, clock_ok=True):
         duration = len(self.times)/self.fps if self.fps else (self.times[-1] if self.times else 0)
@@ -167,8 +194,13 @@ class MovementSession:
                     usable, candidates = self._analyse(tid, name, run)
                     spans.extend(usable)
                     events.extend(candidates)
-                coverage[name] = dict(observed_frames=len(samples), analysable_seconds=length(spans),
-                                      intervals=spans, event_count=sum(e["body_region"] == name for e in events))
+                supported = length(spans)
+                coverage[name] = dict(
+                    observed_frames=len(samples), analysable_seconds=supported,
+                    unavailable_seconds=max(0, duration-supported), intervals=spans,
+                    visibility_flags=self._visibility_spans(tid, name),
+                    event_count=sum(e["body_region"] == name for e in events) if supported else None,
+                )
                 periods.extend(spans)
             events.sort(key=lambda e: (e["start_seconds"], e["body_region"]))
             occupied = length((e["start_seconds"], e["end_seconds"]) for e in events)
@@ -192,7 +224,7 @@ class MovementSession:
                 slow_elbow_reviews=reviews,
                 track_id=tid, events=events, regions=coverage, analysable_intervals=merge(periods),
                 analysable_seconds=usable, unavailable_seconds=max(0, duration-usable),
-                candidate_count=len(events), occupied_seconds=occupied,
+                candidate_count=len(events) if usable else None, occupied_seconds=occupied if usable else None,
                 events_per_minute=60*len(events)/usable if usable else None))
         return out
 

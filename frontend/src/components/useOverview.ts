@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getHistory, getResultUrl, getVideoJob, loadReviews, type HistoryRun } from '../services/videoApi'
 import { overviewRows, pendingCounts } from '../services/dashboard'
 
@@ -23,12 +23,17 @@ export default function useOverview(refresh:boolean) {
   const [review,setReview] = useState('—')
   const [revision,setRevision] = useState(0)
   const [camera,setCamera] = useState('Unknown')
-  const reload = () => setRevision(v => v+1)
+  const reload = useCallback(() => {
+    setStatus('Checking')
+    setRows(null)
+    setReview('—')
+    setRevision(v => v+1)
+  }, [])
   useEffect(() => {
     if (!refresh) return
     window.addEventListener('focus',reload)
     return () => window.removeEventListener('focus',reload)
-  },[refresh])
+  },[refresh, reload])
   useEffect(() => {
     const controller = new AbortController()
     const signal = controller.signal
@@ -36,9 +41,6 @@ export default function useOverview(refresh:boolean) {
       controller.abort()
       setStatus(old => old === 'Checking' ? 'Timeout' : old)
     },12000)
-    setStatus('Checking')
-    setRows(null)
-    setReview('—')
     navigator.permissions?.query({name:'camera' as PermissionName}).then(r => {
       if (!signal.aborted) setCamera(r.state === 'prompt' ? 'Ask first' : r.state === 'granted' ? 'Allowed' : 'Blocked')
     }).catch(() => {})

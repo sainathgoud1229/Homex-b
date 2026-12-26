@@ -1,5 +1,6 @@
 import SessionHistory from './SessionHistory'
-import { SharedSession, validCode } from './SharedSession'
+import { SharedSession } from './SharedSession'
+import { validCode } from './sharedCode'
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
@@ -32,6 +33,7 @@ function formatSeconds(value: number): string {
 
 function VideoAnalysis() {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const queuedSeek = useRef<number | null>(null)
 
   const seekToTimestamp = (seconds: number) => {
     const player = videoRef.current
@@ -40,10 +42,13 @@ function VideoAnalysis() {
       return
     }
 
-    if (player.readyState === 0) return
+    if (player.readyState === 0) {
+      queuedSeek.current = seconds
+      return
+    }
+    queuedSeek.current = null
 
     player.pause()
-
     player.currentTime = Number.isFinite(player.duration)
       ? Math.min(seconds, player.duration)
       : seconds
@@ -61,29 +66,37 @@ function VideoAnalysis() {
   const [jobId, setJobId] = useState<string | null>(null)
   const [job, setJob] = useState<VideoJobResponse | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [retry, setRetry] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
+  const jobStatus = job?.status
   useEffect(() => {
-    if (!jobId || !job || !['queued', 'processing'].includes(job.status)) {
+    if (!jobId || (jobStatus !== 'queued' && jobStatus !== 'processing')) {
       return
     }
 
     let cancelled = false
     let timeoutId: ReturnType<typeof setTimeout>
 
+    let retries = 0
     const pollJob = async () => {
       try {
         const updatedJob = await getVideoJob(jobId)
 
         if (cancelled) return
 
+        retries = 0
+        setError(null)
         setJob(updatedJob)
 
         if (updatedJob.status === 'queued' || updatedJob.status === 'processing') {
           timeoutId = setTimeout(pollJob, 1500)
         }
       } catch (err) {
-        if (!cancelled) {
+        if (cancelled) return
+        if (++retries <= 3) {
+          timeoutId = setTimeout(pollJob, retries * 1500)
+        } else {
           setError(
             err instanceof Error ? err.message : 'Unable to retrieve processing status.',
           )
@@ -97,7 +110,7 @@ function VideoAnalysis() {
       cancelled = true
       clearTimeout(timeoutId)
     }
-  }, [jobId, job?.status])
+  }, [jobId, jobStatus, retry])
 
   const handleFileSelection = (file?: File) => {
     if (!file) return
@@ -118,6 +131,7 @@ function VideoAnalysis() {
     setConsent(false)
     setSelectedFile(file)
     setError(null)
+    queuedSeek.current = null
     setJob(null)
     setJobId(null)
   }
@@ -127,6 +141,7 @@ function VideoAnalysis() {
 
     setUploading(true)
     setError(null)
+    queuedSeek.current = null
     setJob(null)
     setJobId(null)
 
@@ -134,9 +149,8 @@ function VideoAnalysis() {
       const response = await uploadVideo(selectedFile, multiPerson, sharedCode)
       setJobId(response.job_id)
 
-      // Fetch the initial job state immediately.
-      const initialJob = await getVideoJob(response.job_id)
-      setJob(initialJob)
+      // Keep the job ID even if the first status request fails.
+      setJob({ ...response, created_at: '', updated_at: '', error: null, metrics: null, result_urls: null })
     } catch (err) {
       setError(
         err instanceof Error
@@ -152,6 +166,7 @@ function VideoAnalysis() {
     setSelectedFile(null)
     setConsent(false)
     setJobId(null)
+    queuedSeek.current = null
     setJob(null)
     setError(null)
     setUploading(false)
@@ -176,7 +191,7 @@ function VideoAnalysis() {
 
         <div className="video-api-indicator">
           <span />
-          FastAPI · localhost:8000
+          FastAPI · 127.0.0.1:8000
         </div>
       </div>
 
@@ -237,6 +252,7 @@ function VideoAnalysis() {
             disabled={uploading || isProcessing}
             onChange={(event) => {
               setMultiPerson(event.target.value === 'multi')
+              queuedSeek.current = null
               setJob(null)
               setJobId(null)
               setError(null)
@@ -274,7 +290,7 @@ function VideoAnalysis() {
           </button>
 
           {(selectedFile || job) && (
-            <button className="video-secondary-button" onClick={handleReset}>
+            <button className="video-secondary-button" disabled={uploading} onClick={handleReset}>
               <RefreshCw size={14} />
               Clear
             </button>
@@ -294,6 +310,10 @@ function VideoAnalysis() {
           <div>
             <strong>Something went wrong</strong>
             <p>{error}</p>
+            {isProcessing && <button className="video-secondary-button" onClick={() => {
+              setError(null)
+              setRetry(value => value + 1)
+            }}>Retry status</button>}
           </div>
         </section>
       )}
@@ -415,6 +435,9 @@ function VideoAnalysis() {
 
                     <video
                       ref={videoRef}
+                      onLoadedMetadata={() => {
+                        if (queuedSeek.current !== null) seekToTimestamp(queuedSeek.current)
+                      }}
                       className="video-preview"
                       controls
                       preload="metadata"

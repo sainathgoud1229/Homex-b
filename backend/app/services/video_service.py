@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 from threading import Lock
 
 import cv2
@@ -16,6 +17,8 @@ from backend.app.config import (
     PERSON_MODEL,
     POSE_MODEL,
     RESULTS_DIR,
+    UPLOAD_DIR,
+    ALLOWED_VIDEO_EXTENSIONS,
 )
 from backend.app.storage.session_repository import (
     update_session,
@@ -83,7 +86,7 @@ def process_video_job(
     update_job(job_id, status="processing")
 
     result_dir = RESULTS_DIR / job_id
-    result_dir.mkdir(parents=True, exist_ok=True)
+    created_results = False
 
     raw_video = result_dir / "annotated_video_raw.mp4"
     output_video = result_dir / "annotated_video.mp4"
@@ -92,6 +95,8 @@ def process_video_job(
     posture_timeline_csv = result_dir / "posture_timeline.csv"
 
     try:
+        result_dir.mkdir(parents=True, exist_ok=False)
+        created_results = True
         update_session(
             session_id,
             status="processing",
@@ -183,13 +188,29 @@ def process_video_job(
 
     except Exception as exc:
         error_message = f"{type(exc).__name__}: {exc}"
+        # Failed jobs have no completed_uploads row. Their copies would otherwise
+        # remain on disk after deleting the failed history entry.
+        if re.fullmatch(r"[0-9a-f]{32}", job_id):
+            source = Path(input_path)
+            cleanup = []
+            if source.parent == UPLOAD_DIR and source.stem == job_id and source.suffix in ALLOWED_VIDEO_EXTENSIONS:
+                cleanup.append(source)
+            if created_results and not result_dir.is_symlink():
+                cleanup.extend([raw_video, output_video, landmark_csv, frame_summary_csv,
+                                posture_timeline_csv, result_dir / "movement.json",
+                                result_dir / "annotated_video.encoding.mp4"])
+            for path in cleanup:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    error_message += " Local cleanup incomplete. Check the failed job folder."
+            if created_results:
+                try:
+                    result_dir.rmdir()
+                except OSError:
+                    error_message += " Check remaining local results."
 
-        update_job(
-            job_id,
-            status="failed",
-            error=error_message,
-        )
-
+        update_job(job_id, status="failed", error=error_message)
         update_session(
             session_id,
             status="failed",

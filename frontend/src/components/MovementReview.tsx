@@ -24,14 +24,15 @@ type Span = [number, number]
 interface Region {
   observed_frames: number
   analysable_seconds: number
-  event_count: number
+  event_count: number | null
+  visibility_flags?: { start_seconds: number; end_seconds: number; reason: string }[]
   intervals: Span[]
 }
 interface Track {
   track_id: number
   analysable_seconds: number
   unavailable_seconds: number
-  occupied_seconds: number
+  occupied_seconds: number | null
   events_per_minute: number | null
   analysable_intervals: Span[]
   events: Candidate[]
@@ -127,12 +128,12 @@ export default function MovementReview({ report, track, seek, playhead, onDirty 
     left: (100*a/duration) + '%', width: (100*(b-a)/duration) + '%',
   })
   function exportCsv() {
-    const fields = ['session_id','shared_session_id','track_id','event_id','type','body_region','start','end',
+    const fields = ['session_id','shared_session_id','track_id','event_id','type','body_region','movement_description','start','end',
       'duration_seconds','frequency_hz','cycle_count','confidence','observability','decision']
     const rows = (onDirty ? queue : visible).map(e => [report.session_id, report.shared_session_id ?? report.session_id,
       'owner' in e ? e.owner : track,
       e.event_id, 'source' in e ? String(e.source).toLowerCase() : e.missing_frames === undefined ? 'standard' : 'experimental', e.body_region,
-      e.start_time, e.end_time, e.duration_seconds, e.frequency_hz, e.cycle_count, e.confidence_label,
+      e.movement_description, e.start_time, e.end_time, e.duration_seconds, e.frequency_hz, e.cycle_count, e.confidence_label,
       e.observability_status, notes[e.event_id]?.decision ?? 'Pending'])
     const csv = [fields, ...rows].map(row => row.map(v =>
       '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n')
@@ -211,7 +212,7 @@ export default function MovementReview({ report, track, seek, playhead, onDirty 
     </> : !data ?
       <p>{report.tracks.length ? 'Select a review track to see its movement summary.' : 'No assigned track. Movement unavailable.'}</p> :
       <>
-        {timeline && <div className="posture-timeline-toolbar">
+        <div className="posture-timeline-toolbar">
           <label htmlFor="movement-region">Body region</label>
           <select id="movement-region" value={regionFilter}
             onChange={e => setFilters({ ...filters, [track]: e.target.value })}>
@@ -221,16 +222,28 @@ export default function MovementReview({ report, track, seek, playhead, onDirty 
           </select>
           <button type="button" className="video-secondary-button" disabled={!visible.length || revision === null}
             onClick={exportCsv}>Export filtered events CSV ({visible.length})</button>
-          <span>Playback {sec(playhead)} / {sec(duration)}</span>
-        </div>}
+          {timeline && <span>Playback {sec(playhead)} / {sec(duration)}</span>}
+        </div>
         <p>Track {track} · All regions · {data.analysable_seconds ? data.events.length + ' regional candidates' : 'Insufficient continuous observation'}
-          {' · '}{data.analysable_seconds > 0 ? sec(data.occupied_seconds) : '—'} occupied · {data.events_per_minute?.toFixed(2) ?? '—'} candidates per analysable minute</p>
+          {' · '}{data.analysable_seconds > 0 && data.occupied_seconds != null ? sec(data.occupied_seconds) : '—'} occupied · {data.events_per_minute?.toFixed(2) ?? '—'} candidates per analysable minute</p>
         {!!slow.length && <button type="button" className="video-secondary-button"
           onClick={() => document.getElementById('slow-' + slow[0].event_id)?.focus()}>
           Review slow elbow movement ({slow.length})
         </button>}
         <p>{sec(data.analysable_seconds)} analysable in at least one region · {sec(data.unavailable_seconds)} unavailable for analysis.
           Overlap counts once for time. Each region counts separately for events.</p>
+        {Object.entries(data.regions).some(([name, r]) => (!regionFilter || name === regionFilter) && r.visibility_flags?.length) &&
+          <details><summary>Visibility gaps · inspect video</summary>
+            <p>These points were unavailable. Confirm possible occlusion visually.</p>
+            <div style={{maxHeight:180, overflowY:'auto'}}>
+              {Object.entries(data.regions).filter(([name]) => !regionFilter || name === regionFilter)
+                .flatMap(([name, r]) => (r.visibility_flags ?? []).map(g =>
+                  <button type="button" className="video-secondary-button" key={name + g.start_seconds}
+                    onClick={() => seek(g.start_seconds)}>
+                    {label(name)} · {label(g.reason)} · {sec(g.start_seconds)} – {sec(g.end_seconds)}
+                  </button>))}
+            </div>
+          </details>}
         <p>Teal = analysable · amber = candidate · grey = unavailable or too short. Select a candidate to review the video.</p>
         {timeline && <p>White line shows playback. Select a teal interval to seek to its start. Purple marks experimental suggestions.</p>}
         {Object.entries(data.regions).filter(([name]) => !regionFilter || regionFilter === name).map(([name, region]) =>
