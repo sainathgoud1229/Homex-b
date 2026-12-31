@@ -68,3 +68,5 @@ Each cell shows PCK in percent and mean usable error in pixels. The visible coun
 | Right knee | 63 | 28.57% / 32.43 | 41.27% / 6.63 | 88.89% / 4.05 |
 | Left ankle | 52 | 25.00% / 32.59 | 32.69% / 6.22 | 90.38% / 3.77 |
 | Right ankle | 55 | 21.82% / 34.54 | 25.45% / 6.15 | 87.27% / 4.14 |
+
+[Continue to the pose, front-raise and tracking experiments through Step 3.6](tracking-checkpoint.md).
