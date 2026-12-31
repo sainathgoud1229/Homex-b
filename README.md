@@ -4,7 +4,7 @@
 
 Review repeated movements from a laptop camera or a saved video. The application overlays estimated joints, highlights candidate intervals and lets a reviewer return to the evidence. It records what was visible and where the signal was lost. It does not infer intent, cause or diagnosis.
 
-[Run locally](#run-locally) · [Webcam](#live-camera) · [Video upload](#saved-video) · [Review](#review-and-export) · [Tests](#verify-the-installation) · [Evaluation results](docs/evaluation-summary.md)
+[Run locally](#run-locally) · [Webcam](#live-camera) · [Video upload](#saved-video) · [Review](#review-and-export) · [Tests](#verify-the-installation) · [Evaluation results](docs/evaluation-summary.md) · [Pose and front-raise benchmarks](docs/benchmark-checkpoint.md)
 
 ## Run locally
 
